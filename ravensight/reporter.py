@@ -46,9 +46,13 @@ def _format_finding(finding: str | dict) -> list[str]:
             return []
         lines = ["- *LLM note, not linked to alert data:*"]
         if description.strip():
-            lines[0] += f" {description}"
+            lines.extend(["  - **What we found**", f"    - {description}"])
         if recommendation.strip():
-            lines.append(f"  - Recommendation: {recommendation}")
+            lines.extend([
+                "  - **How to deal with it**",
+                "",
+                f"    > **Recommendation:** {recommendation}",
+            ])
         return lines
 
     raw_first = finding.get("first_seen", "")
@@ -75,31 +79,27 @@ def _format_finding(finding: str | dict) -> list[str]:
         )
     ]
 
+    lines.append("  - **What we found**")
     narrative = finding.get("narrative", "")
     if narrative.strip():
-        lines.append(f"  - {narrative}")
+        lines.append(f"    - {narrative}")
     else:
-        lines.append(f"  - *{NO_COMMENTARY_NARRATIVE}*")
+        lines.append(f"    - *{NO_COMMENTARY_NARRATIVE}*")
 
     if finding.get("flags"):
         lines.append(
-            "  - Check: the summary above mentions "
+            "    - Check: the summary above mentions "
             + ", ".join(finding["flags"])
             + ", which are not in this cluster's evidence"
         )
 
-    recommendation = finding.get("recommendation", "")
-    if recommendation.strip():
-        lines.append(f"  - Recommendation: {recommendation}")
-    else:
-        lines.append(f"  - *{NO_RECOMMENDATION_TEXT}*")
-
+    evidence_lines = []
     evidence_text = render_evidence(finding.get("evidence"), plain_labels=True)
     if evidence_text:
-        lines.append(f"  - Evidence: {evidence_text}")
+        evidence_lines.append(f"    - Evidence: {evidence_text}")
 
     for note in finding.get("notes", []):
-        lines.append(f"  - Note: {note}")
+        evidence_lines.append(f"    - Note: {note}")
 
     if finding.get("type") == "vulnerability":
         cves = finding.get("cves", [])
@@ -108,7 +108,18 @@ def _format_finding(finding: str | dict) -> list[str]:
             cve_text = ", ".join(shown)
             if len(cves) > REPORT_MAX_CVES:
                 cve_text += f" (+{len(cves) - REPORT_MAX_CVES} more)"
-            lines.append(f"  - CVEs: {cve_text}")
+            evidence_lines.append(f"    - CVEs: {cve_text}")
+
+    if evidence_lines:
+        lines.append("  - **The evidence**")
+        lines.extend(evidence_lines)
+
+    lines.append("  - **How to deal with it**")
+    recommendation = finding.get("recommendation", "")
+    if recommendation.strip():
+        lines.extend(["", f"    > **Recommendation:** {recommendation}"])
+    else:
+        lines.append(f"    - *{NO_RECOMMENDATION_TEXT}*")
 
     return lines
 

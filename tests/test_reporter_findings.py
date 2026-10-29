@@ -49,7 +49,7 @@ def test_dict_finding_renders_data_fields(tmp_path: Path) -> None:
     report = rep._build_report({"summary": "s", "findings": [_cluster()]})
     assert "- **[C3] High** — SSHD brute force attempts — 174 alerts" in report
     assert "on host-1, host-2 (2026-09-24 08:15 → 2026-09-24 10:30 UTC)" in report
-    assert "  - Repeated password guessing from external addresses." in report
+    assert "    - Repeated password guessing from external addresses." in report
     # no Python repr artefacts
     assert "{' '" not in report
     assert '"}' not in report
@@ -65,7 +65,7 @@ def test_legacy_string_finding_unchanged(tmp_path: Path) -> None:
 
 
 def test_recommendations_derive_from_dict_findings(tmp_path: Path) -> None:
-    """Each dictionary finding carries its own recommendation sub-bullet."""
+    """Each dictionary finding carries its own recommendation blockquote."""
     rep = _make_reporter(tmp_path)
     data = {
         "summary": "s",
@@ -77,14 +77,14 @@ def test_recommendations_derive_from_dict_findings(tmp_path: Path) -> None:
     }
     report = rep._build_report(data)
     first_finding, second_finding = report.split("- **[C2]")
-    assert "  - Recommendation: Enforce key-only authentication." in first_finding
-    assert "  - Recommendation: Patch the service." in second_finding
+    assert "    > **Recommendation:** Enforce key-only authentication." in first_finding
+    assert "    > **Recommendation:** Patch the service." in second_finding
     assert "## Recommendations" not in report
     assert "ignored when dict findings present" not in report
 
 
 def test_unattached_recommendation_has_no_prefix(tmp_path: Path) -> None:
-    """Unattached recommendations render as sub-bullets beneath the labelled note."""
+    """Unattached notes put their description and recommendation in labelled parts."""
     rep = _make_reporter(tmp_path)
     unattached = {
         "type": "unattached",
@@ -97,9 +97,13 @@ def test_unattached_recommendation_has_no_prefix(tmp_path: Path) -> None:
     }
     report = rep._build_report({"summary": "s", "findings": [unattached]})
     assert (
-        "- *LLM note, not linked to alert data:* Loose LLM note\n"
-        "  - Recommendation: General hygiene advice"
+        "- *LLM note, not linked to alert data:*\n"
+        "  - **What we found**\n"
+        "    - Loose LLM note\n"
+        "  - **How to deal with it**\n\n"
+        "    > **Recommendation:** General hygiene advice"
     ) in report
+    assert "  - **The evidence**" not in report
     assert "[C" not in report
     assert "## Recommendations" not in report
     assert reporter.NO_COMMENTARY_NARRATIVE not in report
@@ -111,7 +115,11 @@ def test_unattached_label_rendered(tmp_path: Path) -> None:
     rep = _make_reporter(tmp_path)
     unattached = _cluster(type="unattached", description="Loose LLM note")
     report = rep._build_report({"summary": "s", "findings": [unattached]})
-    assert "- *LLM note, not linked to alert data:* Loose LLM note" in report
+    assert (
+        "- *LLM note, not linked to alert data:*\n"
+        "  - **What we found**\n"
+        "    - Loose LLM note"
+    ) in report
 
 
 def test_full_report_smoke(tmp_path: Path) -> None:
@@ -128,7 +136,7 @@ def test_full_report_smoke(tmp_path: Path) -> None:
     assert "## Findings" in report
     assert "## Recommendations" not in report
     assert "- **[C3] High**" in report
-    assert "  - Recommendation: Enforce key-only authentication." in report
+    assert "    > **Recommendation:** Enforce key-only authentication." in report
 
 
 def test_no_recommendations_placeholder(tmp_path: Path) -> None:
@@ -136,7 +144,11 @@ def test_no_recommendations_placeholder(tmp_path: Path) -> None:
     finding = _cluster(recommendation="")
     rep = _make_reporter(tmp_path)
     report = rep._build_report({"summary": "s", "findings": [finding]})
-    assert "  - *No recommendation was generated.*" in report
+    assert (
+        "  - **How to deal with it**\n"
+        "    - *No recommendation was generated.*"
+    ) in report
+    assert "> **Recommendation:**" not in report
     assert "## Recommendations" not in report
 
 
@@ -155,11 +167,13 @@ def test_blank_finding_commentary_and_recommendation(
     )
     assert reporter.NO_RECOMMENDATION_TEXT == "No recommendation was generated."
     assert lines[1:] == [
+        "  - **What we found**",
         (
-            "  - *The model wrote no commentary for this cluster. "
+            "    - *The model wrote no commentary for this cluster. "
             "The evidence below is the original alert data.*"
         ),
-        "  - *No recommendation was generated.*",
+        "  - **How to deal with it**",
+        "    - *No recommendation was generated.*",
     ]
 
 
@@ -185,7 +199,11 @@ def test_unattached_note_without_recommendation_has_no_placeholder(
         "type": "unattached",
         "description": "Loose LLM note",
         "recommendation": recommendation,
-    }) == ["- *LLM note, not linked to alert data:* Loose LLM note"]
+    }) == [
+        "- *LLM note, not linked to alert data:*",
+        "  - **What we found**",
+        "    - Loose LLM note",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -345,17 +363,20 @@ def test_empty_unattached_description_keeps_recommendation(
     report = rep._build_report({"summary": "s", "findings": [unattached]})
     assert reporter._format_finding(unattached) == [
         "- *LLM note, not linked to alert data:*",
-        "  - Recommendation: Hygiene advice",
+        "  - **How to deal with it**",
+        "",
+        "    > **Recommendation:** Hygiene advice",
     ]
     assert (
         "- *LLM note, not linked to alert data:*\n"
-        "  - Recommendation: Hygiene advice"
+        "  - **How to deal with it**\n\n"
+        "    > **Recommendation:** Hygiene advice"
     ) in report
     assert "## Recommendations" not in report
 
 
 def test_evidence_sub_bullet_renders(tmp_path: Path) -> None:
-    """A finding renders one Evidence sub-bullet directly after its recommendation."""
+    """A finding renders one Evidence sub-bullet directly under its evidence label."""
     finding = _cluster(
         evidence={
             "syscheck": {
@@ -370,17 +391,16 @@ def test_evidence_sub_bullet_renders(tmp_path: Path) -> None:
     evidence_lines = [line for line in lines if line.strip().startswith("- Evidence:")]
     assert len(evidence_lines) == 1
     assert evidence_lines[0] == (
-        "  - Evidence: content unchanged; event modified; "
+        "    - Evidence: content unchanged; event modified; "
         "changed inode, mtime; paths /etc/resolv.conf"
     )
-    recommendation_idx = lines.index(
-        "  - Recommendation: Enforce key-only authentication."
-    )
-    assert lines.index(evidence_lines[0]) == recommendation_idx + 1
+    evidence_label_idx = lines.index("  - **The evidence**")
+    assert lines.index(evidence_lines[0]) == evidence_label_idx + 1
+    assert evidence_label_idx < lines.index("  - **How to deal with it**")
 
 
 def test_evidence_sub_bullet_before_cves(tmp_path: Path) -> None:
-    """Vulnerability evidence follows the recommendation and precedes CVEs."""
+    """Vulnerability evidence and CVEs sit in part two before the recommendation."""
     finding = _cluster(
         type="vulnerability",
         package="openssl",
@@ -395,9 +415,11 @@ def test_evidence_sub_bullet_before_cves(tmp_path: Path) -> None:
         i for i, line in enumerate(lines) if line.strip().startswith("- CVEs:")
     )
     recommendation_idx = lines.index(
-        "  - Recommendation: Enforce key-only authentication."
+        "    > **Recommendation:** Enforce key-only authentication."
     )
-    assert recommendation_idx < evidence_idx < cve_idx
+    assert lines.index("  - **The evidence**") < evidence_idx < cve_idx
+    assert cve_idx < lines.index("  - **How to deal with it**") < recommendation_idx
+    assert lines[cve_idx] == "    - CVEs: CVE-2026-1234"
     assert "status Solved×1" in lines[evidence_idx]
 
 
@@ -424,10 +446,76 @@ def test_finding_without_evidence_byte_identical(tmp_path: Path) -> None:
             "- **[C3] High** — SSHD brute force attempts — 174 alerts "
             "on host-1, host-2 (2026-09-24 08:15 → 2026-09-24 10:30 UTC)"
         ),
-        "  - Repeated password guessing from external addresses.",
-        "  - Recommendation: Enforce key-only authentication.",
+        "  - **What we found**",
+        "    - Repeated password guessing from external addresses.",
+        "  - **How to deal with it**",
+        "",
+        "    > **Recommendation:** Enforce key-only authentication.",
     ]
     assert reporter._format_finding(_cluster()) == expected
+
+
+@pytest.mark.parametrize("finding_type", ["rule", "vulnerability"])
+def test_finding_three_parts_in_order(finding_type: str) -> None:
+    """Findings place the three fixed labels in order and indent the recommendation."""
+    lines = reporter._format_finding(_cluster(
+        type=finding_type,
+        evidence={"generic": {"srcips": ["192.0.2.1"]}},
+    ))
+    assert [line for line in lines if line.startswith("  - **")] == [
+        "  - **What we found**",
+        "  - **The evidence**",
+        "  - **How to deal with it**",
+    ]
+    assert lines[-3:] == [
+        "  - **How to deal with it**",
+        "",
+        "    > **Recommendation:** Enforce key-only authentication.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected_lines"),
+    [
+        ({"notes": ["alpha"]}, ["    - Note: alpha"]),
+        (
+            {"type": "vulnerability", "cves": ["CVE-2026-1234"]},
+            ["    - CVEs: CVE-2026-1234"],
+        ),
+        ({}, []),
+        ({"evidence": {}, "notes": [], "cves": []}, []),
+    ],
+)
+def test_evidence_part_only_when_populated(
+    fields: dict[str, Any], expected_lines: list[str]
+) -> None:
+    """Notes or CVEs alone retain part two; an empty part two is omitted."""
+    lines = reporter._format_finding(_cluster(**fields))
+    if expected_lines:
+        start = lines.index("  - **The evidence**") + 1
+        end = lines.index("  - **How to deal with it**")
+        assert lines[start:end] == expected_lines
+    else:
+        assert "  - **The evidence**" not in lines
+
+
+@pytest.mark.parametrize("finding_type", ["rule", "vulnerability", "unattached"])
+@pytest.mark.parametrize(
+    "recommendation",
+    ["Patch the service.", "No action", "  No action is required.  "],
+)
+def test_markdown_recommendation_text_unchanged(
+    finding_type: str, recommendation: str
+) -> None:
+    """Every non-blank recommendation keeps its exact text in the same blockquote form."""
+    lines = reporter._format_finding(_cluster(
+        type=finding_type, recommendation=recommendation
+    ))
+    assert lines[-3:] == [
+        "  - **How to deal with it**",
+        "",
+        f"    > **Recommendation:** {recommendation}",
+    ]
 
 
 def test_finding_with_notes_renders_note_lines() -> None:
@@ -437,20 +525,20 @@ def test_finding_with_notes_renders_note_lines() -> None:
         evidence={"generic": {"srcips": ["192.0.2.1"]}},
     )
     lines = reporter._format_finding(finding)
-    assert "  - Note: alpha" in lines
-    assert "  - Note: beta" in lines
-    assert lines.index("  - Note: alpha") < lines.index("  - Note: beta")
+    assert "    - Note: alpha" in lines
+    assert "    - Note: beta" in lines
+    assert lines.index("    - Note: alpha") < lines.index("    - Note: beta")
     evidence_idx = next(
         i for i, line in enumerate(lines) if line.strip().startswith("- Evidence:")
     )
-    assert lines.index("  - Recommendation: Enforce key-only authentication.") < evidence_idx
-    assert lines.index("  - Note: alpha") > evidence_idx
+    assert lines.index("    - Note: alpha") > evidence_idx
+    assert lines.index("    - Note: beta") < lines.index("  - **How to deal with it**")
 
 
 def test_finding_without_notes_no_note_lines() -> None:
     """Findings without notes render no Note sub-bullets."""
     lines = reporter._format_finding(_cluster())
-    assert all("  - Note:" not in line for line in lines)
+    assert all("    - Note:" not in line for line in lines)
 
 
 def test_finding_with_flags_renders_check_line() -> None:
@@ -458,29 +546,29 @@ def test_finding_with_flags_renders_check_line() -> None:
     finding = _cluster(flags=["T1100", "8443"], notes=["alpha"])
     lines = reporter._format_finding(finding)
     check_line = (
-        "  - Check: the summary above mentions T1100, 8443, "
+        "    - Check: the summary above mentions T1100, 8443, "
         "which are not in this cluster's evidence"
     )
     assert check_line in lines
 
 
 def test_check_line_directly_after_narrative_before_evidence_and_note() -> None:
-    """Check follows the narrative, then Recommendation, Evidence and Note follow."""
+    """Check follows the narrative, with evidence and notes before part three."""
     finding = _cluster(
         flags=["T1100"],
         notes=["alpha"],
         evidence={"generic": {"srcips": ["192.0.2.1"]}},
     )
     lines = reporter._format_finding(finding)
-    narrative_idx = lines.index(f"  - {finding['narrative']}")
+    narrative_idx = lines.index(f"    - {finding['narrative']}")
     check_idx = next(i for i, line in enumerate(lines) if "- Check:" in line)
-    recommendation_idx = lines.index(f"  - Recommendation: {finding['recommendation']}")
+    recommendation_idx = lines.index(f"    > **Recommendation:** {finding['recommendation']}")
     evidence_idx = next(i for i, line in enumerate(lines) if "- Evidence:" in line)
-    note_idx = lines.index("  - Note: alpha")
+    note_idx = lines.index("    - Note: alpha")
     assert check_idx == narrative_idx + 1
-    assert recommendation_idx == check_idx + 1
-    assert evidence_idx == recommendation_idx + 1
-    assert evidence_idx < note_idx
+    assert lines[check_idx + 1] == "  - **The evidence**"
+    assert evidence_idx == check_idx + 2
+    assert evidence_idx < note_idx < recommendation_idx
 
 
 def test_check_line_absent_with_empty_flags() -> None:
@@ -493,7 +581,7 @@ def test_check_line_flag_with_punctuation_intact() -> None:
     """A flag containing punctuation is rendered unchanged."""
     lines = reporter._format_finding(_cluster(flags=["T1110.001", "10.0.0.1:8443"]))
     assert (
-        "  - Check: the summary above mentions T1110.001, 10.0.0.1:8443, "
+        "    - Check: the summary above mentions T1110.001, 10.0.0.1:8443, "
         "which are not in this cluster's evidence"
     ) in lines
 
@@ -510,7 +598,7 @@ def test_cluster_note_explains_severity_levels(tmp_path: Path) -> None:
 def test_finding_without_flags_no_check_line() -> None:
     """Findings without flags render no Check sub-bullet."""
     lines = reporter._format_finding(_cluster())
-    assert all("  - Check:" not in line for line in lines)
+    assert all("    - Check:" not in line for line in lines)
 
 
 def test_blank_line_before_mitre_tags_without_similar_incidents(
@@ -527,7 +615,7 @@ def test_blank_line_before_mitre_tags_without_similar_incidents(
     lines = report.splitlines()
     idx = lines.index("## MITRE ATT&CK Tags")
     assert lines[idx - 1] == ""
-    assert lines[idx - 2] == "  - Recommendation: Enforce key-only authentication."
+    assert lines[idx - 2] == "    > **Recommendation:** Enforce key-only authentication."
 
 
 # --- ASD/ISM table cell sanitisation ---

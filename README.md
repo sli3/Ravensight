@@ -499,7 +499,7 @@ overwrite. With `[reports] overwrite = true` the file is
 Each report contains, in order:
 
 - **Summary** — overall threat posture for the period
-- **Findings** — what happened, the recommendation, then the evidence for each finding
+- **Findings** — What we found, The evidence (when present), then How to deal with it, with the recommendation in a blockquote
 - **Similar Past Incidents** — related historical findings retrieved via the
   ChromaDB vector store
 - **Historical Trends** — slow-burn anomalies flagged across recent runs
