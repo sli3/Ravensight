@@ -586,6 +586,12 @@ REQUIRED_PHRASES = [
     "Show the terms",
     "Not assessed",
     "Operator: ",
+    "What we found",
+    "What the log showed, in plain words",
+    "The evidence",
+    "The data behind the finding",
+    "How to deal with it",
+    "What to do next",
     "No commentary",
     "Check",
     "implementation order",
@@ -595,7 +601,6 @@ REQUIRED_PHRASES = [
     "Attribution and licence",
     "Declared ratings",
     "No ratings declared.",
-    "No principles were pointed at for this cluster.",
     "Table view",
     "No trend data",
     "Select a row's button to show or hide its line.",
@@ -837,30 +842,121 @@ def test_finding_cards_do_not_shrink() -> None:
     assert "flex-shrink: 0" in rule.group(1)
 
 
-def test_detail_two_column_layout_rules() -> None:
-    """The cluster detail uses a named container and a two column wrapper without order."""
+def test_detail_parts_stack_and_keep_the_evidence_container() -> None:
+    """Parts stack while evidence keeps its own narrow-container layout."""
     text = _text()
-    assert 'el("div", "", "detail-cols")' in text
-    assert "@container detail (min-width: 900px)" in text
-    assert "container-name: detail" in text
+    assert "detail-cols" not in text
+    assert "@container detail (min-width: 900px)" not in text
+    assert "container-name: detail" not in text
     assert "@container (max-width: 446px)" in text
-    rules = re.findall(r"[^{}]*\.detail-cols[^{}]*\{[^}]*\}", text)
-    assert rules
-    for rule in rules:
-        assert "order:" not in rule
+    evidence = re.search(r"^\.evidence \{([^}]*)\}", text, re.MULTILINE)
+    assert evidence and "container-type: inline-size" in evidence.group(1)
 
 
-def test_cluster_detail_dom_order_stays_narrative_first() -> None:
-    """Both headings sit inside the wrapper, ahead of the evidence and the notes."""
+def test_cluster_detail_has_three_parts_in_reading_order() -> None:
+    """The fixed titles and subtitles frame narrative, evidence and next steps in order."""
     text = _text()
-    start = text.index("function renderClusterDetail(")
-    body = text[start : text.index("\n}\n", start)]
-    wrapper = body.index('el("div", "", "detail-cols")')
-    found = body.index("What the model found")
-    recommendation = body.index('"Recommendation"')
-    evidence = body.index('titled("Evidence"')
-    notes = body.index('titled("Notes"')
-    assert wrapper < found < recommendation < evidence < notes
+    body = _function_body("renderClusterDetail", text)
+    labels = [
+        "What we found", "What the log showed, in plain words",
+        "The evidence", "The data behind the finding",
+        "How to deal with it", "What to do next",
+    ]
+    positions = [body.index(f'"{label}"') for label in labels]
+    assert positions == sorted(positions)
+    assert body.index("f.narrative") < body.index("checkSentence(f.flags)")
+    assert body.index("checkSentence(f.flags)") < body.index('"Hosts"') < positions[0]
+    assert positions[1] < body.index("renderEvidence(f.evidence)") < positions[2]
+    assert body.index('titled("Notes"') < body.index('titled("CVEs"') < positions[2]
+    assert positions[3] < body.index('titled("Recommendation"') < positions[4]
+    assert "detail-meta" not in body
+    for label in ("Hosts", "First alert", "Last alert", "Alerts in cluster"):
+        assert f'"{label}"' in body
+    assert "timeText(f.firstMs)" in body
+    assert "timeText(f.lastMs)" in body
+
+
+def test_finding_parts_have_accessible_headings_and_badges() -> None:
+    """Each part is a labelled section with an h4 and a decorative number badge."""
+    body = _function_body("findingPart", _text())
+    assert 'el("section"' in body
+    assert 'el("h4", title, "part-title")' in body
+    assert 'section.setAttribute("id", id)' in body
+    assert 'section.setAttribute("aria-labelledby", id + "-title")' in body
+    assert 'heading.setAttribute("id", id + "-title")' in body
+    assert 'badge.setAttribute("aria-hidden", "true")' in body
+
+
+def test_finding_part_palette_and_neutral_check() -> None:
+    """Both themes use the agreed blue, violet and teal tokens; Check stays neutral."""
+    text = _text()
+    expected = {
+        "light": [
+            "#1c5cab", "#eef4fc", "#8db4e6", "#6232b4", "#f3eefc",
+            "#bba3e6", "#0b6355", "#e8f5f2", "#8cc9bd",
+        ],
+        "dark": [
+            "#8cc2ff", "#16202c", "#2f5f96", "#c9b0ff", "#211a30",
+            "#5b3f94", "#6fdcc6", "#132622", "#2a7566",
+        ],
+    }
+    names = [f"c{n}{suffix}" for n in (1, 2, 3) for suffix in ("", "-bg", "-bd")]
+    for theme, block in _theme_blocks(text).items():
+        tokens = dict(re.findall(r"--(c[123](?:-bg|-bd)?):\s*(#[0-9a-f]{6});", block))
+        assert tokens == dict(zip(names, expected[theme], strict=True))
+    for selector in ("tag-check", "check"):
+        rule = re.search(rf"^\.{selector} \{{([^}}]*)\}}", text, re.MULTILINE)
+        assert rule and "--sev-" not in rule.group(1)
+    assert ".detail .part-title" in text
+    rules = text[text.index(".part-1 {") : text.index(".check {")]
+    assert "--sev-" not in rules
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b", rules) == []
+
+
+def test_finding_pointers_are_conditional_closed_boxes_in_part_three() -> None:
+    """Only held pointers appear, with no E8 status and with the Essentials notices."""
+    text = _text()
+    reads = _extract_array("READS", text)
+    for path in (
+        "finding_pointers[].ism", "finding_pointers[].ism[].id",
+        "finding_pointers[].ism[].category",
+    ):
+        assert path in reads
+    model = _function_body("buildE8", text)
+    assert 'rd(p, "ism")' in model
+    assert 'rd(c, "id")' in model and 'rd(c, "category")' in model
+    frameworks = _function_body("buildFrameworkPointers", text)
+    assert "pointer.id === f.id" in frameworks
+    assert "strategiesFor(f)" in frameworks
+    assert "strategies.length === 0 && controls.length === 0" in frameworks
+    assert "status" not in frameworks.lower()
+    essentials = _function_body("buildPointers", text)
+    assert "view.pointers.get(f.id)" in essentials
+    assert "!entry || (entry.actions.length === 0 && entry.omitted <= 0)" in essentials
+    assert "buildActionCard(action)" in essentials
+    assert "OMITTED_SUFFIX" in essentials
+    assert "noticesBlock(ess)" in essentials
+    assert "No principles were pointed at for this cluster." not in text
+    for body in (frameworks, essentials):
+        assert 'el("details", "", "pointers")' in body
+        assert 'el("summary",' in body
+        assert not re.search(r'\.open\s*=|setAttribute\("open"', body)
+    detail = _function_body("renderClusterDetail", text)
+    recommendation = detail.index('titled("Recommendation"')
+    frameworks_at = detail.index("buildFrameworkPointers(f)")
+    essentials_at = detail.index("buildPointers(f)")
+    assert recommendation < frameworks_at < essentials_at < detail.index("findingPart(3,")
+    assert 'statusChip("Operator: " + operatorStatus(' in text
+
+
+def test_unattached_note_has_only_parts_one_and_three() -> None:
+    """Only unattached notes gain parts; legacy and unknown recommendations stay plain."""
+    body = _function_body("renderOtherDetail", _text())
+    branch = body[body.index('if (f.type === "unattached")') :]
+    assert re.findall(r"findingPart\((\d)", branch) == ["1", "3"]
+    assert 'el("p", f.description, "prose prose-main")' in branch
+    assert "NO_RECOMMENDATION_TEXT" in branch
+    assert '} else if (!isBlank(f.recommendation)) {' in branch
 
 
 # ---------------------------------------------------------------------------

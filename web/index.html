@@ -35,6 +35,15 @@
   --accent: #5b2fe0;
   --accent-ink: #ffffff;
   --accent-hover: #4a22c4;
+  --c1: #1c5cab;
+  --c1-bg: #eef4fc;
+  --c1-bd: #8db4e6;
+  --c2: #6232b4;
+  --c2-bg: #f3eefc;
+  --c2-bd: #bba3e6;
+  --c3: #0b6355;
+  --c3-bg: #e8f5f2;
+  --c3-bd: #8cc9bd;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -66,6 +75,15 @@
     --accent: #9d7bff;
     --accent-ink: #0d0d0d;
     --accent-hover: #b49bff;
+    --c1: #8cc2ff;
+    --c1-bg: #16202c;
+    --c1-bd: #2f5f96;
+    --c2: #c9b0ff;
+    --c2-bg: #211a30;
+    --c2-bd: #5b3f94;
+    --c3: #6fdcc6;
+    --c3-bg: #132622;
+    --c3-bd: #2a7566;
   }
 }
 [hidden] { display: none !important; }
@@ -360,7 +378,7 @@ a { color: var(--link); }
   line-height: 20px;
 }
 .tag-dashed { border-style: dashed; }
-.tag-check { font-weight: 600; border-color: var(--sev-medium); color: var(--sev-medium); }
+.tag-check { font-weight: 600; border-color: var(--border); color: var(--text-secondary); }
 .detail {
   flex: 999 1 560px;
   min-width: 0;
@@ -371,13 +389,22 @@ a { color: var(--link); }
   display: flex;
   flex-direction: column;
   gap: 20px;
-  container-name: detail;
-  container-type: inline-size;
 }
 .detail-head { display: flex; flex-direction: column; gap: 8px; }
 .detail-sev { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 .detail .detail-title { margin: 0; font-size: 24px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
-.detail-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--text-secondary); }
+.part-1 { --part: var(--c1); --part-bg: var(--c1-bg); --part-bd: var(--c1-bd); }
+.part-2 { --part: var(--c2); --part-bg: var(--c2-bg); --part-bd: var(--c2-bd); }
+.part-3 { --part: var(--c3); --part-bg: var(--c3-bg); --part-bd: var(--c3-bd); }
+.finding-part { min-width: 0; border: 2px solid var(--part-bd); border-radius: 14px; background: var(--surface-1); }
+.part-head { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--part-bg); border-bottom: 1px solid var(--part-bd); border-radius: 12px 12px 0 0; }
+.part-badge { display: flex; align-items: center; justify-content: center; flex: 0 0 32px; height: 32px; border-radius: 50%; background: var(--part); color: var(--page); font-weight: 700; }
+.detail .part-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--part); }
+.part-subtitle { margin: 2px 0 0; font-size: 13px; color: var(--text-secondary); }
+.part-body { padding: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.finding-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.finding-fact { padding: 12px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+.fact-label { display: block; font-size: 13px; color: var(--text-secondary); }
 .check {
   display: flex;
   gap: 12px;
@@ -398,9 +425,6 @@ a { color: var(--link); }
   border-radius: 8px;
   padding: 12px 16px;
 }
-.detail-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 32px; align-items: start; }
-.detail-cols > div { min-width: 0; }
-@container detail (min-width: 900px) { .detail-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .evidence {
   background: var(--page);
   border: 1px solid var(--border);
@@ -436,7 +460,9 @@ a { color: var(--link); }
 }
 
 /* Essentials pointers, status chips and notices */
-.pointers { border-top: 1px solid var(--grid); padding-top: 20px; display: flex; flex-direction: column; gap: 12px; }
+.pointers { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
+.pointers > summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.pointer-content { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
 .action {
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -844,6 +870,9 @@ const READS = [
   "finding_pointers[].id",
   "finding_pointers[].e8",
   "finding_pointers[].e8[].strategy",
+  "finding_pointers[].ism",
+  "finding_pointers[].ism[].id",
+  "finding_pointers[].ism[].category",
   "attestation",
   "attestation.*.status",
   "attestation.*.level",
@@ -1360,7 +1389,10 @@ function buildE8(report) {
     const strategies = asList(rd(p, "e8")).map(function (e) {
       return asText(rd(e, "strategy"));
     });
-    return {id: asText(rd(p, "id")), strategies: strategies.filter(Boolean)};
+    const ism = asList(rd(p, "ism")).map(function (c) {
+      return {id: asText(rd(c, "id")), category: asText(rd(c, "category"))};
+    });
+    return {id: asText(rd(p, "id")), strategies: strategies.filter(Boolean), ism: ism};
   });
   return {rows: rows, pointers: pointers};
 }
@@ -2050,29 +2082,78 @@ function buildActionCard(action) {
 
 function buildPointers(f) {
   const ess = view.model.essentials;
-  if (!ess) {
+  const entry = isBlank(f.id) ? undefined : view.pointers.get(f.id);
+  if (!ess || !entry || (entry.actions.length === 0 && entry.omitted <= 0)) {
     return null;
   }
-  const box = el("div", "", "pointers");
-  add(box, [
-    el("h3", "Related ASD Essentials principles"),
+  const box = add(el("details", "", "pointers"), [
+    el("summary", "Related ASD Essentials principles")
+  ]);
+  const content = add(el("div", "", "pointer-content"), [
     el("p", "These are pointers, not ratings, and a guide for setting priorities. " +
       "Phase is ASD's suggested implementation order. " +
       "The status chip is the operator's own declaration.", "note")
   ]);
-  const entry = isBlank(f.id) ? undefined : view.pointers.get(f.id);
-  const actions = entry ? entry.actions : [];
-  if (actions.length === 0) {
-    box.appendChild(el("p", "No principles were pointed at for this cluster.", "note"));
+  for (const action of entry.actions) {
+    content.appendChild(buildActionCard(action));
   }
-  for (const action of actions) {
-    box.appendChild(buildActionCard(action));
+  if (entry.omitted > 0) {
+    content.appendChild(el("p", String(entry.omitted) + OMITTED_SUFFIX, "note"));
   }
-  if (entry && entry.omitted > 0) {
-    box.appendChild(el("p", String(entry.omitted) + OMITTED_SUFFIX, "note"));
-  }
-  box.appendChild(noticesBlock(ess));
+  content.appendChild(noticesBlock(ess));
+  box.appendChild(content);
   return box;
+}
+
+function buildFrameworkPointers(f) {
+  const strategies = strategiesFor(f);
+  const controls = [];
+  if (!isBlank(f.id)) {
+    for (const pointer of view.model.e8.pointers) {
+      if (pointer.id === f.id) {
+        controls.push(...pointer.ism);
+      }
+    }
+  }
+  if (strategies.length === 0 && controls.length === 0) {
+    return null;
+  }
+  const box = add(el("details", "", "pointers"), [
+    el("summary", "Essential Eight and ISM pointers")
+  ]);
+  const content = el("div", "", "pointer-content");
+  if (strategies.length > 0) {
+    content.appendChild(titled("Related Essential Eight strategies", [
+      add(el("div", "", "pills"), strategies.map(function (s) { return el("span", s, "pill"); }))
+    ]));
+  }
+  if (controls.length > 0) {
+    content.appendChild(titled("Related ISM controls", [
+      add(el("div", "", "pills"), controls.map(function (c) {
+        return el("span", c.id + (isBlank(c.category) ? "" : " · " + c.category), "pill");
+      }))
+    ]));
+  }
+  box.appendChild(content);
+  return box;
+}
+
+function findingPart(number, title, subtitle, children) {
+  const id = "finding-part-" + number;
+  const section = el("section", "", "finding-part part-" + number);
+  section.setAttribute("id", id);
+  section.setAttribute("aria-labelledby", id + "-title");
+  const heading = el("h4", title, "part-title");
+  heading.setAttribute("id", id + "-title");
+  const badge = el("span", String(number), "part-badge");
+  badge.setAttribute("aria-hidden", "true");
+  return add(section, [
+    add(el("div", "", "part-head"), [
+      badge,
+      add(el("div"), [heading, el("p", subtitle, "part-subtitle")])
+    ]),
+    add(el("div", "", "part-body"), children)
+  ]);
 }
 
 function renderClusterDetail(box, f) {
@@ -2082,53 +2163,53 @@ function renderClusterDetail(box, f) {
   ]);
   add(box, [add(el("div", "", "detail-head"), [
     sev,
-    el("h3", findingTitle(f), "detail-title"),
-    add(el("div", "", "detail-meta"), [
-      el("span", (f.hosts.length === 1 ? "Host " : "Hosts ") + (f.hosts.length ? f.hosts.join(", ") : "-")),
-      el("span", "First seen " + timeText(f.firstMs)),
-      el("span", "Last seen " + timeText(f.lastMs)),
-      el("span", "Count " + (f.count === null ? "-" : String(f.count)))
-    ])
+    el("h3", findingTitle(f), "detail-title")
   ])]);
+  const found = [isBlank(f.narrative)
+    ? el("p", NO_COMMENTARY_NARRATIVE, "prose prose-none")
+    : el("p", f.narrative, "prose prose-main")];
   if (f.flags.length > 0) {
     const note = add(el("div", "", "check"), [
       el("span", "Check", "tag tag-check"),
       el("span", checkSentence(f.flags))
     ]);
     note.setAttribute("role", "note");
-    box.appendChild(note);
+    found.push(note);
   }
-  box.appendChild(add(el("div", "", "detail-cols"), [
-    titled("What the model found", [
-      isBlank(f.narrative)
-        ? el("p", NO_COMMENTARY_NARRATIVE, "prose prose-none")
-        : el("p", f.narrative, "prose prose-main")
-    ]),
-    titled("Recommendation", [
-      isBlank(f.recommendation)
-        ? el("p", NO_RECOMMENDATION_TEXT, "prose prose-note")
-        : el("p", f.recommendation, "prose")
-    ])
-  ]));
-  box.appendChild(titled("Evidence", [renderEvidence(f.evidence)]));
+  const facts = [
+    ["Hosts", f.hosts.length ? f.hosts.join(", ") : "-"],
+    ["First alert", timeText(f.firstMs)],
+    ["Last alert", timeText(f.lastMs)],
+    ["Alerts in cluster", f.count === null ? "-" : String(f.count)]
+  ];
+  found.push(add(el("div", "", "finding-facts"), facts.map(function (fact) {
+    return add(el("div", "", "finding-fact"), [
+      el("span", fact[0], "fact-label"), el("span", fact[1])
+    ]);
+  })));
+  box.appendChild(findingPart(1, "What we found", "What the log showed, in plain words", found));
+  const evidence = [renderEvidence(f.evidence)];
   if (f.notes.length > 0) {
-    box.appendChild(titled("Notes", f.notes.map(function (n) { return el("p", n, "prose prose-note"); })));
+    evidence.push(titled("Notes", f.notes.map(function (n) { return el("p", n, "prose prose-note"); })));
   }
   if (f.cves.length > 0) {
-    box.appendChild(titled("CVEs", [add(el("div", "", "pills"), f.cves.map(function (c) {
+    evidence.push(titled("CVEs", [add(el("div", "", "pills"), f.cves.map(function (c) {
       return el("span", c, "pill mono");
     }))]));
   }
-  const strategies = strategiesFor(f);
-  if (strategies.length > 0) {
-    box.appendChild(titled("Related Essential Eight strategies", [
-      add(el("div", "", "pills"), strategies.map(function (s) { return el("span", s, "pill"); }))
-    ]));
+  box.appendChild(findingPart(2, "The evidence", "The data behind the finding", evidence));
+  const next = [titled("Recommendation", [isBlank(f.recommendation)
+    ? el("p", NO_RECOMMENDATION_TEXT, "prose prose-note")
+    : el("p", f.recommendation, "prose")])];
+  const frameworks = buildFrameworkPointers(f);
+  if (frameworks) {
+    next.push(frameworks);
   }
   const pointers = buildPointers(f);
   if (pointers) {
-    box.appendChild(pointers);
+    next.push(pointers);
   }
+  box.appendChild(findingPart(3, "How to deal with it", "What to do next", next));
 }
 
 function renderOtherDetail(box, f) {
@@ -2136,7 +2217,16 @@ function renderOtherDetail(box, f) {
     el("span", kindLabel(f), "detail-sev"),
     el("h3", findingTitle(f), "detail-title")
   ])]);
-  if (!isBlank(f.recommendation)) {
+  if (f.type === "unattached") {
+    box.appendChild(findingPart(1, "What we found", "What the log showed, in plain words", [
+      el("p", f.description, "prose prose-main")
+    ]));
+    box.appendChild(findingPart(3, "How to deal with it", "What to do next", [
+      titled("Recommendation", [isBlank(f.recommendation)
+        ? el("p", NO_RECOMMENDATION_TEXT, "prose prose-note")
+        : el("p", f.recommendation, "prose")])
+    ]));
+  } else if (!isBlank(f.recommendation)) {
     box.appendChild(titled("Recommendation", [el("p", f.recommendation, "prose")]));
   }
 }
