@@ -2313,3 +2313,23 @@ Out of scope for the whole section:
 - The Glossary
 - A web server, a network request, a framework, a build step, or writing to any file
 - Opening, editing or printing `config.toml` or `.env`
+
+---
+
+### 28. Viewer Reading Order Sentence
+
+**What it does:** the viewer's "How to read this report" box names a finding's parts in the
+order section 27 shows them.
+
+Rules (agreed with Prin, 30 Oct 2026):
+- In the box's second sentence, "what the model found, what it recommends and the evidence
+  behind it" becomes "what the model found, the evidence behind it and what it recommends".
+  No other word in the box changes
+
+Built: Session 1, Reorder the sentence (commit `793ea14`).
+
+Out of scope for the whole section:
+- The markdown report's how-to-read note, which does not name the parts
+- Any other text, layout or behaviour in the viewer
+- The JSON report, `ravensight/` and the Glossary
+- Opening, editing or printing `config.toml` or `.env`
