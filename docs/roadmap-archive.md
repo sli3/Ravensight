@@ -2241,3 +2241,75 @@ Out of scope for the whole section:
 - New screens or data, per-alert detail, and comparing or listing several reports
 - A web server, a network request, a framework, a build step, or writing to any file
 - Opening, editing or printing `config.toml` or `.env`
+
+---
+
+### 27. Finding in Three Parts
+
+**What it does:** each finding, in the viewer and in the markdown report, reads in three
+labelled parts in the same order: what we found, the evidence, and how to deal with it. A
+reader who is new to security logs can then follow a finding from top to bottom. It
+regroups what the report already holds; nothing is added to the analysis or the JSON.
+
+**Design rule:** layout, order and labels only. Nothing is rated, scored, hidden or added,
+and every ASD notice stays, word for word from the JSON. Colour marks which part you are
+reading, never a rating, a severity or urgency.
+
+Rules (agreed with Prin, 29 Oct 2026; pm proposed them from board G and Prin agreed):
+- Design reference: board G, "Finding in three sections" (`project/Sections.dc.html` in
+  Prin's design artifact), for layout and style only. Its sample data, its raw log lines and
+  its field names are never used. Where board G and these Rules differ, these Rules win.
+  Board G is a recorded departure from artboard E for the finding detail only
+- A cluster or vulnerability finding has three parts, in this order:
+  (1) "What we found": the narrative (or the existing no-commentary sentence), the Check
+  line, and facts for the hosts, first alert, last alert and alert count;
+  (2) "The evidence": the evidence rows as built (a label, then the values as chips), the
+  notes and the CVEs;
+  (3) "How to deal with it": the recommendation (or the existing "No recommendation was
+  generated." sentence), then, in the viewer only, the finding's ASD pointers (below)
+- For a finding's own detail, this order replaces section 25's "what happened, then the
+  recommended action, then the evidence" and section 23's two-column narrative and
+  recommendation departure. The page's section order (section 25) does not change
+- An unattached note: part 1 is its description and part 3 its recommendation, with no
+  part 2. A legacy text finding is unchanged
+- Viewer: each part is a box with a number badge, a title and a fixed one-line subtitle, in
+  board G's three neutral accents (blue, violet, teal) from design tokens, in both themes,
+  the same on every finding whatever its severity. No red, amber or green, and the Check
+  label has a neutral border, not a severity colour. Box 3 is the highlighted recommendation,
+  so section 25 Session 4's viewer callout is built here instead
+- Viewer, box 3: the finding's Essential Eight and ISM pointers from `finding_pointers` and
+  its Essentials actions from `essentials.finding_actions`, matched by finding id, shown in
+  a closed box when the JSON holds them; otherwise box 3 holds the recommendation only.
+  Pointers are shown as pointers, never with a status. An Essentials action shows the
+  operator's attestation status, labelled as the operator's own declaration, or "Not
+  assessed". The Essentials list carries the JSON's own attribution, licence link,
+  "modified" note and unofficial notice, never paraphrased. Session 1 confirms these key
+  names against the sample fixture before relying on them. The ASD Essentials and Essential
+  Eight sections stay as they are
+- Markdown: each finding gets the same three labels, in the same order, without colour. The
+  recommendation line becomes a blockquote starting "**Recommendation:**" (section 25
+  Session 4's markdown part, built here instead). ASD pointers stay in their own sections
+  and are not repeated in the finding
+- Titles and subtitles are fixed page text, not report data: "What we found" / "What the log
+  showed, in plain words"; "The evidence" / "The data behind the finding"; "How to deal with
+  it" / "What to do next". No narrative, recommendation, evidence or Check text is reworded
+
+Built: Session 1, Viewer: three parts (commit `5a6251f`). Session 2, Markdown: three parts
+(commit `23a4b2a`). Session 3, Check against real reports (no defects found, no code change;
+checked 30 Oct 2026).
+
+Out of scope for the whole section:
+- New screens or data
+- Any change to the JSON report (keys, values or `schema_version`), the LLM prompt, or how
+  findings are grouped, matched or analysed
+- Rewording any narrative, recommendation, evidence, Check line, how-to-read note, ASD
+  notice, attribution, licence line or glossary entry
+- Any rating, score, percentage, pass or fail wording, or colour that implies one, and any
+  Essential Eight status shown inside a finding
+- Raw log lines, or any figure the JSON does not hold
+- Moving, removing or changing the ASD Essentials, Essential Eight or Trends sections, or
+  the page's section order
+- Hiding, sorting, filtering or capping findings
+- The Glossary
+- A web server, a network request, a framework, a build step, or writing to any file
+- Opening, editing or printing `config.toml` or `.env`
