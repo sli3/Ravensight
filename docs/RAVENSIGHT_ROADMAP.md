@@ -37,7 +37,7 @@
 | Trends Chart in the Viewer | 🔶 In progress | §24 below: Sessions 1 to 3 built, Session 4 open |
 | Report Reading Flow | ✅ Complete (Session 4 moved to §27) | Archive §25 |
 | SCA Check Grouping | 🔶 In progress | §26 below: Session 1 built (commit `18a5724`), Session 2 open |
-| Finding in Three Parts | ⬜ Planned | §27 below |
+| Finding in Three Parts | 🔶 In progress | §27 below: Sessions 1 and 2 built (commits `5a6251f`, `23a4b2a`), Session 3 open |
 
 ## Open Items
 
@@ -299,26 +299,8 @@ Rules (agreed with Prin, 29 Oct 2026; pm proposed them from board G and Prin agr
   showed, in plain words"; "The evidence" / "The data behind the finding"; "How to deal with
   it" / "What to do next". No narrative, recommendation, evidence or Check text is reworded
 
-#### Session 1 — Viewer: three parts
-
-In scope:
-- `web/index.html`: the finding detail (cluster, vulnerability and unattached) and its CSS
-- `tests/test_web_viewer.py`
-- `README.md`: the "Report viewer" paragraph, only if it describes the finding layout
-
-Out of scope:
-- `ravensight/`, the JSON report and the page's section order
-
-#### Session 2 — Markdown: three parts
-
-In scope:
-- `ravensight/reporter.py`: `_format_finding` and the unattached-note rendering
-- `tests/test_reporter_findings.py` and any other reporter test that pins a finding's
-  layout or the old recommendation line
-- `README.md`: the "Each report contains" list, only if it describes a finding's layout
-
-Out of scope:
-- `web/`, the JSON report, the section order and the Glossary
+Built: Session 1, Viewer: three parts (commit `5a6251f`). Session 2, Markdown: three parts
+(commit `23a4b2a`).
 
 #### Session 3 — Check against real reports
 
@@ -343,6 +325,7 @@ Out of scope for the whole section:
 - Moving, removing or changing the ASD Essentials, Essential Eight or Trends sections, or
   the page's section order
 - Hiding, sorting, filtering or capping findings
+- The Glossary
 - A web server, a network request, a framework, a build step, or writing to any file
 - Opening, editing or printing `config.toml` or `.env`
 
