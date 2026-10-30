@@ -38,6 +38,7 @@
 | Report Reading Flow | ✅ Complete (Session 4 moved to §27) | Archive §25 |
 | SCA Check Grouping | 🔶 In progress | §26 below: Session 1 built (commit `18a5724`), Session 2 open |
 | Finding in Three Parts | ✅ Complete | Archive §27 |
+| Viewer Reading Order Sentence | 📋 Planned | §28 below |
 
 ## Open Items
 
@@ -257,12 +258,35 @@ Out of scope for the whole section:
 - The LLM prompt, `ravensight/reporter.py`, `web/` and the JSON report shape
 - Opening, editing or printing `config.toml` or `.env`
 
+### 28. Viewer Reading Order Sentence
+
+**What it does:** the viewer's "How to read this report" box names a finding's parts in the
+order section 27 shows them.
+
+Rules (agreed with Prin, 30 Oct 2026):
+- In the box's second sentence, "what the model found, what it recommends and the evidence
+  behind it" becomes "what the model found, the evidence behind it and what it recommends".
+  No other word in the box changes
+
+#### Session 1 — Reorder the sentence
+
+In scope:
+- `web/index.html`: that sentence only
+- `tests/test_web_viewer.py`: any test that pins the sentence
+- This section's Feature Status row
+
+Out of scope:
+- The markdown report's how-to-read note, which does not name the parts
+- Any other text, layout or behaviour in the viewer
+- The JSON report, `ravensight/` and the Glossary
+- Opening, editing or printing `config.toml` or `.env`
+
 ## Suggested Build Order
 
 1. Section 23 Session 3 and section 24 Session 4 together (one real-report check of the
    final layout)
 2. Section 26 Sessions 1 and 2, SCA check grouping
-3. Section 27 Sessions 1 to 3, a finding in three parts
+3. Section 28 Session 1, the viewer's reading order sentence
 
 ---
 
