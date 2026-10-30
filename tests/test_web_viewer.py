@@ -580,7 +580,7 @@ NAV_TARGETS = ["overview", "findings", "trends", "essentials", "e8", "terms"]
 REQUIRED_PHRASES = [
     "How to read this report",
     "Ravensight groups alerts that share a Wazuh rule into findings, labelled C1, C2 and so on.",
-    "Start with the run summary, then read each finding: what the model found, what it recommends and the evidence behind it.",
+    "Start with the run summary, then read each finding: what the model found, the evidence behind it and what it recommends.",
     "Trends come next, then pointers to ASD frameworks for reference, then a list of terms.",
     "Terms used on this page",
     "Show the terms",
