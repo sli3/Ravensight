@@ -62,9 +62,6 @@ One line each. Fix them in a session of their own, or close them here with Prin'
 - A run that hits the 10,000-alert cap reports the full window: the 30 Oct `--hours 168
   --level 5` run held about 90 minutes of alerts, but the summary says "last 168 h" and the
   viewer header shows 23 to 30 Oct
-- Both 30 Oct `--hours 168` full runs have no ASD Essentials section (the 24 h run has one;
-  Chroma was down in both), and the viewer then says "Report-only runs do not include it"
-  for a run that was not report-only
 - Three-part finding not seen in a real report: the Check line, a vulnerability finding with
   CVEs and an unattached note (markdown covered by unit tests only, viewer not seen at all)
 - SCA grouping not seen in a real report: several policies in one run, one policy merged
