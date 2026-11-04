@@ -784,7 +784,7 @@ const IDLE_SUBTITLE = "Report viewer";
 const NOT_ASSESSED = "Not assessed";
 const ALL_PHASES = "All phases";
 const TICK_COUNT = 5;
-const NO_ESSENTIALS_TEXT = "This report has no ASD Essentials data. Report-only runs do not include it.";
+const NO_ESSENTIALS_TEXT = "This report has no ASD Essentials data. Report-only runs never include it, and a full run leaves it out when the [essentials] dataset is not set or could not be loaded.";
 const ESSENTIALS_STATEMENT = "Ravensight reads alerts, not system settings, so it never rates or assesses. " +
   "Findings are pointed at principles, and ratings appear only where the operator has declared them. " +
   "Phase is ASD's suggested implementation order, not a rating. " +
@@ -1437,7 +1437,7 @@ function uniqueReasons(reasons) {
   return kept;
 }
 
-// Returns null when the report has no Essentials block (report-only runs).
+// Returns null when the report has no Essentials block.
 function buildEssentials(report) {
   const ess = rd(report, "essentials");
   if (!isObj(ess)) {

@@ -596,7 +596,7 @@ REQUIRED_PHRASES = [
     "Check",
     "implementation order",
     "Read-only view of the JSON report.",
-    "This report has no ASD Essentials data. Report-only runs do not include it.",
+    "This report has no ASD Essentials data. Report-only runs never include it, and a full run leaves it out when the [essentials] dataset is not set or could not be loaded.",
     "ASD Essentials for enterprise IT",
     "Attribution and licence",
     "Declared ratings",
@@ -755,6 +755,12 @@ def test_required_phrases_are_present() -> None:
     text = _text()
     missing = [phrase for phrase in REQUIRED_PHRASES if phrase not in text]
     assert missing == []
+
+
+def test_old_essentials_wording_is_absent() -> None:
+    """The old Essentials empty-state wording is absent from the file."""
+    text = _text()
+    assert "Report-only runs do not include it" not in text
 
 
 def test_every_literal_id_lookup_has_one_element() -> None:
