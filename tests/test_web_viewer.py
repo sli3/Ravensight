@@ -667,6 +667,16 @@ def _function_body(name: str, text: str) -> str:
     return text[start : text.index("\n}\n", start)]
 
 
+def _assert_details_open_only_for_print(text: str) -> None:
+    """Details start closed and only the print handlers change their open property."""
+    assert not re.search(r"<details\b[^>]*\sopen\b", _html_only(text), re.IGNORECASE)
+    assert not re.search(r"setAttribute\s*\(\s*[\"']open[\"']", text)
+    sites = _assignment_sites(text, r"\.open\s*=(?!=)")
+    assert [name for _, name in sites] == ["beforePrint", "afterPrint"]
+    assert "details.open = true;" in _function_body("beforePrint", text)
+    assert "details.open = false;" in _function_body("afterPrint", text)
+
+
 def test_render_report_follows_the_reading_order() -> None:
     """The header precedes the intro, and section render calls follow page order."""
     body = _function_body("renderReport", _text())
@@ -713,7 +723,7 @@ def test_viewer_specific_terms_keep_the_agreed_meanings() -> None:
 
 
 def test_terms_use_a_closed_details_element_and_definition_list() -> None:
-    """The terms use text helpers and a details element that is never opened by code."""
+    """The terms use text helpers and a details element opened only for printing."""
     text = _text()
     body = _function_body("renderTerms", text)
     assert 'el("details", "", "table-view")' in body
@@ -723,9 +733,7 @@ def test_terms_use_a_closed_details_element_and_definition_list() -> None:
     assert 'el("dd", meaning)' in body
     assert "of TERMS" in body
     assert "body.appendChild(details)" in body
-    assert not re.search(r"<details\b[^>]*\sopen\b", _html_only(text), re.IGNORECASE)
-    assert not re.search(r"\.open\s*=(?!=)", text)
-    assert not re.search(r"setAttribute\s*\(\s*[\"']open[\"']", text)
+    _assert_details_open_only_for_print(text)
 
 
 def test_howto_is_outside_details_and_renders_a_plain_paragraph() -> None:
@@ -950,6 +958,7 @@ def test_finding_pointers_are_conditional_closed_boxes_in_part_three() -> None:
         assert 'el("details", "", "pointers")' in body
         assert 'el("summary",' in body
         assert not re.search(r'\.open\s*=|setAttribute\("open"', body)
+    _assert_details_open_only_for_print(text)
     detail = _function_body("renderClusterDetail", text)
     recommendation = detail.index('titled("Recommendation"')
     frameworks_at = detail.index("buildFrameworkPointers(f)")
@@ -1007,12 +1016,11 @@ def test_trends_reads_are_schema4_only() -> None:
 
 
 def test_text_version_is_a_closed_details_element() -> None:
-    """The trends text sits in a details element built with el, which the code never opens."""
+    """The trends text sits in a details element opened only for printing."""
     text = _text()
     assert 'el("summary", "Text version")' in text
     assert 'el("details"' in text
-    assert not re.search(r"\.open\s*=(?!=)", text)
-    assert not re.search(r"setAttribute\(\s*[\"']open[\"']", text)
+    _assert_details_open_only_for_print(text)
 
 
 def test_text_version_details_only_wraps_when_the_chart_was_drawn() -> None:
@@ -1066,14 +1074,15 @@ def test_alert_cap_reads_are_additive_schema4_fields() -> None:
     assert schema4["run"]["alert_cap_hit"] is False
 
 
-def test_alert_cap_header_requires_true_flag_and_parseable_bounds() -> None:
-    """Only a true cap flag and two valid bounds replace the existing requested window."""
+def test_alert_cap_header_requires_true_flag_and_ordered_parseable_bounds() -> None:
+    """Only a true cap flag and ordered valid bounds replace the requested window."""
     body = _function_body("summarise", _text())
     assert 'const hours = rd(report, "run.hours");' in body
     assert 'const alertsFrom = parseTime(rd(report, "run.alerts_from"));' in body
     assert 'const alertsTo = parseTime(rd(report, "run.alerts_to"));' in body
-    assert 'rd(report, "run.alert_cap_hit") === true &&' in body
-    assert "Number.isFinite(alertsFrom) && Number.isFinite(alertsTo)" in body
+    assert 'const capHit = rd(report, "run.alert_cap_hit") === true;' in body
+    assert "const capped = capHit && Number.isFinite(alertsFrom) && Number.isFinite(alertsTo) &&" in body
+    assert "alertsFrom <= alertsTo;" in body
     assert "capped ? {startMs: alertsFrom, endMs: alertsTo} : windowOf(generatedMs, hours)" in body
     fallback = _function_body("windowOf", _text())
     assert "!Number.isFinite(generatedMs) || !isNum(hours) || hours <= 0" in fallback
@@ -1084,10 +1093,11 @@ def test_alert_cap_warning_is_neutral_text_and_cleared_on_reset() -> None:
     """The warning explains partial coverage as text and is cleared when changing reports."""
     text = _text()
     body = _function_body("summarise", text)
-    assert 'const capWarning = capped ? "Alert cap hit:' in body
-    assert "only the newest alerts fetched, from " in body
+    assert 'const capWarning = capHit ? "Alert cap hit:' in body
+    assert 'only the newest alerts fetched"' in body
+    assert '(capped ? ", from " +' in body
     assert 'formatUtc(alertsFrom) + " to " + formatUtc(alertsTo)' in body
-    assert '", not the full "' in body
+    assert ': "") + ", not the full "' in body
     assert 'hours + " h"' in body
     assert '"requested window") + "." : ""' in body
     assert '<p id="alert-cap-warning" class="note" hidden></p>' in text
@@ -1098,6 +1108,123 @@ def test_alert_cap_warning_is_neutral_text_and_cleared_on_reset() -> None:
     reset = _function_body("resetView", text)
     assert 'capWarning.textContent = "";' in reset
     assert "capWarning.hidden = true;" in reset
+
+
+def test_finding_metadata_has_only_between_value_separators() -> None:
+    """Metadata starts with its first value even when it wraps beneath the severity."""
+    body = _function_body("buildItem", _text())
+    assert 'el("span", meta.join(" · "), "item-meta")' in body
+    assert '"· " + meta.join' not in body
+
+
+def test_parse_time_normalises_fraction_before_parsing_and_keeps_zone_handling() -> None:
+    """Fractional seconds are truncated or padded to milliseconds before parsing."""
+    body = _function_body("parseTime", _text())
+    assert r'text.replace(/\.(\d+)/, function (_, fraction)' in body
+    assert 'fraction.slice(0, 3).padEnd(3, "0")' in body
+    assert body.index("!TIME_SHAPE.test(text)") < body.index("const normalised")
+    assert body.index("fraction.slice") < body.index("Date.parse(normalised.replace(")
+    assert r'normalised.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")' in body
+
+
+def test_timeline_ticks_include_year_and_fit_the_plot_width() -> None:
+    """Timeline ticks include the year and thin out according to the measured plot."""
+    text = _text()
+    tick_format = text[text.index("const TICK_FORMAT =") : text.index("function formatTick(")]
+    assert 'year: "numeric"' in tick_format
+    body = _function_body("redrawTimeline", text)
+    assert 'tickRow.getBoundingClientRect().width' in body
+    assert "Math.max(2, Math.min(TICK_COUNT, Math.floor(plotWidth / 160)))" in body
+    assert "tickPositions(axis, tickCount)" in body
+    assert 'cls += " tl-tick-first"' in body
+    assert 'cls += " tl-tick-last"' in body
+    assert ".tl-tick-first { transform: none; }" in text
+    assert ".tl-tick-last { transform: translateX(-100%); text-align: right; }" in text
+    narrow = re.search(r"@container \(max-width: 480px\) \{(.*?)\n\}", text, re.DOTALL)
+    assert narrow is not None
+    assert ".tl { min-width: 0; }" in narrow.group(1)
+    assert ".tl-spacer, .lane-label { flex-basis: 80px; }" in narrow.group(1)
+    assert ".tl-lines { left: 80px; top: 40px; }" in narrow.group(1)
+    assert ".tl-axis { height: 40px; }" in narrow.group(1)
+    assert "width: 90px; white-space: normal;" in narrow.group(1)
+
+
+def test_timeline_resize_redraws_only_the_axis() -> None:
+    """The debounced resize redraw keeps existing finding buttons and selection."""
+    text = _text()
+    resize = text[text.index('window.addEventListener("resize",'):]
+    assert resize.index("setTimeout(function () {") < resize.index("redrawTimeline();")
+    assert "redrawTrend();" in resize
+    render = _function_body("renderTimeline", text)
+    assert render.rindex('showSection("timeline")') < render.index("redrawTimeline();")
+    redraw = _function_body("redrawTimeline", text)
+    assert "clear(tickRow);" in redraw and "clear(lines);" in redraw
+    assert "clear(body)" not in redraw
+    assert "buildLane(" not in redraw
+    assert "view.selected =" not in redraw
+
+
+def test_reversed_finding_range_keeps_endpoint_dots_without_a_bar() -> None:
+    """Reversed times retain both original endpoints and receive a plain explanation."""
+    text = _text()
+    position = _function_body("barPosition", text)
+    assert "reversed: lastMs < firstMs" in position
+    body = _function_body("buildLane", text)
+    reversed_lane = body[body.index("if (bar && bar.reversed)") : body.index("} else if (bar)")]
+    assert "for (const ms of [f.firstMs, f.lastMs])" in reversed_lane
+    assert "(ms - axis.startMs) / (axis.endMs - axis.startMs) * 100" in reversed_lane
+    assert '"lane-dot"' in reversed_lane
+    assert '"lane-bar"' not in reversed_lane
+    assert "The report's first and last times are in reverse order." in reversed_lane
+    assert "alert time" not in reversed_lane.lower()
+    ordered_lane = body[body.index("} else if (bar)"):]
+    assert ordered_lane.count('"lane-bar"') == 1
+    assert "if (!bar.widened)" in ordered_lane
+
+
+def test_blank_notices_are_omitted_and_supplied_text_is_preserved() -> None:
+    """Whitespace-only notices produce no box and callers append only a real box."""
+    text = _text()
+    body = _function_body("noticesBlock", text)
+    assert "[ess.attribution, ess.licence, ess.licenceUrl, ess.changes, ess.notice]" in body
+    assert ".some(function (t) { return !isBlank(t); })" in body
+    assert "if (!hasText) {\n    return null;\n  }" in body
+    assert body.index("return null;") < body.index('el("div", "", "notices")')
+    assert 'return text.trim() === "";' in _function_body("isBlank", text)
+    for field in ("attribution", "licence", "changes", "notice"):
+        assert f'el("span", ess.{field})' in body
+    assert "safeLink(ess.licenceUrl, ess.licenceUrl.trim())" in body
+    for caller, parent in (("buildPointers", "content"), ("renderEssentials", "body")):
+        caller_body = _function_body(caller, text)
+        assert "const notices = noticesBlock(ess);" in caller_body
+        assert f"if (notices) {{\n    {parent}.appendChild(notices);\n  }}" in caller_body
+
+
+def test_print_handlers_restore_only_details_they_opened() -> None:
+    """Printing records closed details, opens them, then restores and clears that record."""
+    text = _text()
+    _assert_details_open_only_for_print(text)
+    assert "const printOpenedDetails = new Set();" in text
+    before = _function_body("beforePrint", text)
+    assert 'document.querySelectorAll("details")' in before
+    assert "if (!details.open) {\n      printOpenedDetails.add(details);\n      details.open = true;" in before
+    after = _function_body("afterPrint", text)
+    assert "for (const details of printOpenedDetails)" in after
+    assert after.index("details.open = false;") < after.index("printOpenedDetails.clear();")
+    assert 'window.addEventListener("beforeprint", beforePrint);' in text
+    assert 'window.addEventListener("afterprint", afterPrint);' in text
+    assert re.findall(r"\bdetails\.\w+\s*=(?!=)", before + after) == [
+        "details.open =", "details.open ="
+    ]
+
+
+def test_finding_titles_wrap_without_line_clamping() -> None:
+    """The complete finding title remains visible as it wraps."""
+    rule = re.search(r"^\.item-title \{([^}]*)\}", _text(), re.MULTILINE)
+    assert rule is not None
+    assert "overflow-wrap: anywhere;" in rule.group(1)
+    assert "line-clamp" not in rule.group(1)
+    assert "overflow: hidden" not in rule.group(1)
 
 
 def test_old_chip_list_is_gone() -> None:

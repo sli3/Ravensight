@@ -232,7 +232,7 @@ a { color: var(--link); }
 .panel.panel-findings { background: transparent; border: 0; padding: 0; gap: 12px; }
 .panel.panel-findings h2 { font-size: 16px; }
 .panel.panel-trends { gap: 12px; }
-.panel.panel-timeline { gap: 2px; }
+.panel.panel-timeline { gap: 2px; container-type: inline-size; }
 .block { display: flex; flex-direction: column; gap: 12px; }
 .pid { font-weight: 700; }
 .rating-line { display: flex; flex-wrap: wrap; gap: 0 8px; }
@@ -253,7 +253,7 @@ a { color: var(--link); }
   white-space: nowrap;
 }
 .tl-tick-first { transform: none; }
-.tl-tick-last { transform: translateX(-100%); }
+.tl-tick-last { transform: translateX(-100%); text-align: right; }
 .tl-lines { position: absolute; left: 168px; right: 0; top: 20px; bottom: 0; pointer-events: none; }
 .tl .tl-lines { z-index: 1; }
 .tl-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
@@ -314,6 +314,15 @@ a { color: var(--link); }
 }
 .lane:not([aria-pressed="true"]) .lane-bar, .lane:not([aria-pressed="true"]) .lane-dot { opacity: 0.75; }
 .lane-none { position: absolute; top: 14px; left: 0; font-size: 13px; color: var(--text-secondary); }
+.lane-reversed { display: block; padding-top: 32px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+
+@container (max-width: 480px) {
+  .tl { min-width: 0; }
+  .tl-spacer, .lane-label { flex-basis: 80px; }
+  .tl-axis { height: 40px; }
+  .tl-lines { left: 80px; top: 40px; }
+  .tl-tick { width: 90px; white-space: normal; }
+}
 
 /* Findings list and detail */
 .split { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
@@ -362,11 +371,6 @@ a { color: var(--link); }
 .item-title {
   font-weight: 500;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
 }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag {
@@ -1151,7 +1155,10 @@ function parseTime(value) {
   if (!TIME_SHAPE.test(text)) {
     return NaN;
   }
-  return Date.parse(text.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+  const normalised = text.replace(/\.(\d+)/, function (_, fraction) {
+    return "." + fraction.slice(0, 3).padEnd(3, "0");
+  });
+  return Date.parse(normalised.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }
 
 const UTC_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -1210,7 +1217,7 @@ function clampPercent(value) {
 }
 
 // Position of one range bar on an axis, as percentages. Null when a time is invalid.
-// Equal times get a minimum visible width, and a last_seen before first_seen is swapped.
+// Equal times get a minimum visible width; reversed bounds are flagged for the lane.
 // It also reports widened, true when the true width was below the minimum.
 function barPosition(firstMs, lastMs, axisStartMs, axisEndMs) {
   const all = [firstMs, lastMs, axisStartMs, axisEndMs];
@@ -1254,6 +1261,7 @@ const TICK_FORMAT = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
   day: "numeric",
   month: "short",
+  year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
   hour12: false
@@ -1489,11 +1497,12 @@ function summarise(report, findings) {
   const hours = rd(report, "run.hours");
   const alertsFrom = parseTime(rd(report, "run.alerts_from"));
   const alertsTo = parseTime(rd(report, "run.alerts_to"));
-  const capped = rd(report, "run.alert_cap_hit") === true &&
-    Number.isFinite(alertsFrom) && Number.isFinite(alertsTo);
+  const capHit = rd(report, "run.alert_cap_hit") === true;
+  const capped = capHit && Number.isFinite(alertsFrom) && Number.isFinite(alertsTo) &&
+    alertsFrom <= alertsTo;
   const win = capped ? {startMs: alertsFrom, endMs: alertsTo} : windowOf(generatedMs, hours);
-  const capWarning = capped ? "Alert cap hit: this report covers only the newest alerts fetched, from " +
-    formatUtc(alertsFrom) + " to " + formatUtc(alertsTo) + ", not the full " +
+  const capWarning = capHit ? "Alert cap hit: this report covers only the newest alerts fetched" +
+    (capped ? ", from " + formatUtc(alertsFrom) + " to " + formatUtc(alertsTo) : "") + ", not the full " +
     (isNum(hours) && hours > 0 ? hours + " h" : "requested window") + "." : "";
   const level = rd(report, "run.level");
   const bySeverity = {};
@@ -1846,12 +1855,13 @@ function statusChip(text, extra) {
 // The attribution, licence (with its link), change note and notice, all in the JSON's own
 // words. A field the JSON lacks is left out and nothing is shown in its place.
 function noticesBlock(ess) {
-  const box = el("div", "", "notices");
   const hasText = [ess.attribution, ess.licence, ess.licenceUrl, ess.changes, ess.notice]
     .some(function (t) { return !isBlank(t); });
-  if (hasText) {
-    box.appendChild(el("strong", "Attribution and licence"));
+  if (!hasText) {
+    return null;
   }
+  const box = el("div", "", "notices");
+  box.appendChild(el("strong", "Attribution and licence"));
   if (!isBlank(ess.attribution)) {
     box.appendChild(el("span", ess.attribution));
   }
@@ -1890,7 +1900,14 @@ function buildLane(f, index, axis) {
   ]);
   const track = el("span", "", "lane-track");
   const bar = axis ? barPosition(f.firstMs, f.lastMs, axis.startMs, axis.endMs) : null;
-  if (bar) {
+  if (bar && bar.reversed) {
+    for (const ms of [f.firstMs, f.lastMs]) {
+      const dot = el("span", "", "lane-dot");
+      dot.style.left = percentText((ms - axis.startMs) / (axis.endMs - axis.startMs) * 100);
+      track.appendChild(dot);
+    }
+    track.appendChild(el("span", "The report's first and last times are in reverse order.", "lane-reversed"));
+  } else if (bar) {
     const fill = el("span", "", "lane-bar");
     fill.style.left = percentText(bar.left);
     fill.style.width = percentText(bar.width);
@@ -1909,20 +1926,21 @@ function buildLane(f, index, axis) {
   return add(btn, [label, track]);
 }
 
-function renderTimeline(model) {
+// Redraw only the axis, keeping the finding buttons and selection intact on resize.
+function redrawTimeline() {
   const body = document.getElementById("timeline-body");
-  clear(body);
-  const entries = clusterEntries(model);
-  if (entries.length === 0) {
-    body.appendChild(el("p", "This report has no cluster findings to place on a timeline.", "empty"));
-    showSection("timeline");
+  const tickRow = body.querySelector(".tl-ticks");
+  const lines = body.querySelector(".tl-lines");
+  if (!view.model || !tickRow || !lines) {
     return;
   }
+  const entries = clusterEntries(view.model);
   const axis = timelineAxis(entries.map(function (e) { return e.f; }));
-  const ticks = tickPositions(axis, TICK_COUNT);
-  const tickRow = el("div", "", "tl-ticks");
-  const lines = el("div", "", "tl-lines");
-  lines.setAttribute("aria-hidden", "true");
+  const plotWidth = tickRow.getBoundingClientRect().width;
+  const tickCount = Math.max(2, Math.min(TICK_COUNT, Math.floor(plotWidth / 160)));
+  const ticks = tickPositions(axis, tickCount);
+  clear(tickRow);
+  clear(lines);
   ticks.forEach(function (tick, i) {
     let cls = "tl-tick";
     if (i === 0) {
@@ -1937,6 +1955,21 @@ function renderTimeline(model) {
     line.style.left = percentText(tick.percent);
     lines.appendChild(line);
   });
+}
+
+function renderTimeline(model) {
+  const body = document.getElementById("timeline-body");
+  clear(body);
+  const entries = clusterEntries(model);
+  if (entries.length === 0) {
+    body.appendChild(el("p", "This report has no cluster findings to place on a timeline.", "empty"));
+    showSection("timeline");
+    return;
+  }
+  const axis = timelineAxis(entries.map(function (e) { return e.f; }));
+  const tickRow = el("div", "", "tl-ticks");
+  const lines = el("div", "", "tl-lines");
+  lines.setAttribute("aria-hidden", "true");
   const chart = add(el("div", "", "tl"), [
     add(el("div", "", "tl-axis"), [el("div", "", "tl-spacer"), tickRow]),
     lines
@@ -1950,6 +1983,7 @@ function renderTimeline(model) {
     add(el("div", "", "tl-scroll"), [chart])
   ]);
   showSection("timeline");
+  redrawTimeline();
 }
 
 // --- Findings list and detail ---
@@ -1965,7 +1999,7 @@ function buildItem(f, index) {
         el("span", "", "sev-mark"),
         el("span", idLabel(f) + " · " + f.severity.label)
       ]),
-      el("span", "· " + meta.join(" · "), "item-meta")
+      el("span", meta.join(" · "), "item-meta")
     ]);
   } else {
     head.appendChild(el("span", kindLabel(f), "item-kind"));
@@ -2120,7 +2154,10 @@ function buildPointers(f) {
   if (entry.omitted > 0) {
     content.appendChild(el("p", String(entry.omitted) + OMITTED_SUFFIX, "note"));
   }
-  content.appendChild(noticesBlock(ess));
+  const notices = noticesBlock(ess);
+  if (notices) {
+    content.appendChild(notices);
+  }
   box.appendChild(content);
   return box;
 }
@@ -2466,9 +2503,12 @@ function renderEssentials(model) {
   add(body, [
     el("p", ESSENTIALS_STATEMENT, "note"),
     buildPointerMap(model),
-    buildRatings(ess),
-    noticesBlock(ess)
+    buildRatings(ess)
   ]);
+  const notices = noticesBlock(ess);
+  if (notices) {
+    body.appendChild(notices);
+  }
   showSection("essentials");
 }
 
@@ -3033,11 +3073,34 @@ function onFileChosen(event) {
 
 document.getElementById("report-file").addEventListener("change", onFileChosen);
 
-// Redraw the trends chart when the page width changes, only if a chart is shown.
+// Expand closed details for printing, then restore exactly those details afterwards.
+const printOpenedDetails = new Set();
+
+function beforePrint() {
+  for (const details of document.querySelectorAll("details")) {
+    if (!details.open) {
+      printOpenedDetails.add(details);
+      details.open = true;
+    }
+  }
+}
+
+function afterPrint() {
+  for (const details of printOpenedDetails) {
+    details.open = false;
+  }
+  printOpenedDetails.clear();
+}
+
+window.addEventListener("beforeprint", beforePrint);
+window.addEventListener("afterprint", afterPrint);
+
+// Redraw the timeline axis and trends chart when the page width changes.
 let resizeTimer = null;
 window.addEventListener("resize", function () {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(function () {
+    redrawTimeline();
     const st = view.trend;
     if (st && trendWidth(st.host) !== st.width) {
       redrawTrend();
