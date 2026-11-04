@@ -44,7 +44,6 @@
 
 One line each. Fix them in a session of their own, or close them here with Prin's say-so.
 
-- Pyright does not check the openai/httpx2 exception handling in `ravensight/analyser.py`
 - The report shows nothing for a cluster with no commentary. The run log now shows the
   stream's `finish_reason` and warns when a reply stops at `max_tokens`
 - `docker-entrypoint.sh` has no unit tests, seeded default files can drift from
