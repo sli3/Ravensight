@@ -78,7 +78,9 @@ Stop immediately and report to Prin if any occur:
   fallback): wrong model, missing provider auth, or any other failure. Never substitute a built-in agent such as
   `general-purpose`; report exactly which agent failed and why
 
-Do not work around a hard stop. Surface it clearly.
+Do not work around a hard stop. Surface it clearly. On any hard stop, comment
+the reason on the build's card and leave it in `doing` (KANZO BOARD 4c in your
+agent definition). A Kanzo failure is never a hard stop in itself.
 
 ---
 
@@ -114,8 +116,11 @@ Before calling `@plan-reviewer`, establish prior session context:
    and `budget: "low"`, built from this task's feature and file names. If it
    returns nothing or fails, do not retry; carry on without it. Recalled
    memories are background only and the repo wins on any conflict.
-5. Note: last recorded status, any open deferred items, open bugs.
-6. If the task is a viewer bug Prin reported and the sample fixture can show
+5. Claim the build's card on the Kanzo board, following KANZO BOARD (4a) in
+   your own agent definition. If the board is unavailable, carry on without it
+   and say so in the report.
+6. Note: last recorded status, any open deferred items, open bugs.
+7. If the task is a viewer bug Prin reported and the sample fixture can show
    it, look at it in the browser first (BROWSER CHECKS in your agent
    definition) and put what you saw in the `@plan-reviewer` prompt. If only
    real data shows it, say so in the prompt.
@@ -151,7 +156,8 @@ missing `high`), per JOB SIZING AND ROUTING in your agent definition. The brief
 carries the approved plan, the `Scope confirmed:` file list, graft's spans and
 the relevant recalled background, and asks for the implementation and its tests
 together, following `AGENTS.md`'s Python style rules. Note the writer's session
-id, then do the PROTECTED FILE CHECK.
+id, then do the PROTECTED FILE CHECK. Comment on the build's card as KANZO
+BOARD (4b) describes, here and for every later Codex or fallback run.
 
 You (PM) do NOT write code yourself: your edit access covers only the session
 memo, the roadmap and its archive. If the writer reports it cannot complete the
@@ -309,12 +315,18 @@ Then produce a structured summary containing:
   screenshots are saved to the repo.
 - PM audit result (clean, or what was flagged and how the re-entry resolved)
 - Any tech debt or follow-up items identified during the build
+- Board: the card id and the column it ended in, or "Board: unavailable" (or
+  "no project linked to this repo") with the reason
 - Roadmap: "unchanged" or "update after commit"
 - A reminder to Prin: if any `[section]` was added to `config.example.toml`
   this build, it must be copied into the live `config.toml` by hand — no
   agent touches that file
 
-After presenting the report, write the session memo yourself following the
+After presenting the report, move the build's card to `review` with a one-line
+comment, following KANZO BOARD (4d) in your own agent definition, unless the
+board is unavailable.
+
+Then write the session memo yourself following the
 SESSION MEMO section of your own agent definition — type `Mixed`, pull
 Mistakes Made and Not Finished from Step 5's audit, the fix-loop history and
 any browser check not run or left for Prin. Confirm with the file path only.
