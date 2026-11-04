@@ -48,3 +48,4 @@ Thumbs.db
 docs/asd-essentials-sources/
 
 !.codex/config.toml
+.playwright-mcp/
