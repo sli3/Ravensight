@@ -59,9 +59,6 @@ One line each. Fix them in a session of their own, or close them here with Prin'
 - Viewer not checked yet: a narrow window, 30 or more findings, the empty-findings state, the
   opened "N more findings" group, long CIS labels, and printing (closed sections do not
   print)
-- A run that hits the 10,000-alert cap reports the full window: the 30 Oct `--hours 168
-  --level 5` run held about 90 minutes of alerts, but the summary says "last 168 h" and the
-  viewer header shows 23 to 30 Oct
 - Three-part finding not seen in a real report: the Check line, a vulnerability finding with
   CVEs and an unattached note (markdown covered by unit tests only, viewer not seen at all)
 - SCA grouping not seen in a real report: several policies in one run, one policy merged
