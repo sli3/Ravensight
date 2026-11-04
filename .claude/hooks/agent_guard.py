@@ -95,6 +95,13 @@ BASH_ALLOW = {
     ),
 }
 
+# Bash commands an agent may run only exactly as written, never with extra
+# arguments. Prefix matching would let `rm -rf .playwright-mcp other-folder`
+# through, so these are compared whole.
+BASH_EXACT = {
+    PM: ("rm -rf .playwright-mcp",),
+}
+
 # Files code-writer must never edit, matched by file name at any depth.
 CODE_WRITER_DENY_NAMES = {
     "config.toml",
@@ -158,6 +165,36 @@ BROWSER_BLOCKED_KEYS = re.compile(r"(?i)\b(ctrl|control|cmd|command|meta|alt|win
 # Sample data pm may upload into the viewer, relative to the project root.
 # CONFIRM with Prin: set this to where the sample fixture really lives.
 BROWSER_UPLOAD_DIR = "tests/fixtures/"
+
+# Playwright MCP (headless browser, used where Claude in Chrome is unavailable,
+# such as WSL). The same rules as Chrome: pm only, local pages only, sample data
+# only. The hook matcher in settings.json must include mcp__playwright__.* or
+# these calls never reach this script. browser_evaluate, browser_run_code_unsafe,
+# browser_fill_form, browser_type, browser_select_option, browser_drag,
+# browser_drop and browser_handle_dialog are not allowed: they run page code or
+# type into the page. settings.json also denies the first two for every session.
+PLAYWRIGHT_PREFIX = "mcp__playwright__"
+PLAYWRIGHT_PM_ALLOWED = frozenset({
+    "browser_navigate",
+    "browser_navigate_back",
+    "browser_console_messages",
+    "browser_network_requests",
+    "browser_snapshot",
+    "browser_take_screenshot",
+    "browser_find",
+    "browser_click",
+    "browser_hover",
+    "browser_press_key",
+    "browser_resize",
+    "browser_emulate_media",
+    "browser_wait_for",
+    "browser_file_upload",
+    "browser_tabs",
+    "browser_close",
+})
+# Input keys that would make Playwright write a file to a path pm chooses.
+# Without them Playwright writes only into .playwright-mcp/, which pm deletes.
+PLAYWRIGHT_FILE_KEYS = ("filename", "path", "outputPath", "output_path")
 
 # Design reference: pm may read only the files listed below from Prin's own Claude Design artifact
 # with the Artifact tool, and nothing else. Add "Artifact" to the hook matcher.
@@ -317,12 +354,15 @@ def check_bash(agent: str, command: str) -> None:
     allowed = BASH_ALLOW.get(agent)
     if allowed is None:
         return
+    exact = BASH_EXACT.get(agent, ())
     cleaned = HARMLESS_REDIRECTS.sub("", command)
     if UNSAFE_SHELL.search(cleaned):
         block(f"{agent} may not use redirection or command substitution in Bash")
     for segment in COMMAND_SEPARATORS.split(cleaned):
-        segment = segment.strip()
+        segment = " ".join(segment.split())
         if not segment:
+            continue
+        if segment in exact:
             continue
         if not any(segment == p or segment.startswith(p + " ") for p in allowed):
             block(f"{agent} may not run '{segment}' (not on its Bash allowlist)")
@@ -417,6 +457,57 @@ def check_browser(agent: str, tool: str, tool_input: dict, project_dir: Path) ->
         block(reason)
 
 
+def playwright_call_problem(tool: str, tool_input: dict, project_dir: Path) -> str | None:
+    """Return a reason to refuse one pm Playwright call, or None if it is allowed."""
+    if tool not in PLAYWRIGHT_PM_ALLOWED:
+        return (
+            f"pm may not use Playwright tool '{tool}' "
+            f"(allowed: {', '.join(sorted(PLAYWRIGHT_PM_ALLOWED))})"
+        )
+
+    # Any URL in any tool's input must be a local page, so a tool that opens a
+    # tab with an address cannot reach the internet either.
+    for key in ("url", "href"):
+        if key in tool_input:
+            reason = local_url_problem(str(tool_input.get(key, "")))
+            if reason:
+                return reason
+    if tool == "browser_navigate" and "url" not in tool_input:
+        return "browser_navigate needs an explicit http://127.0.0.1:<port>/ or http://localhost:<port>/ URL"
+
+    for key in PLAYWRIGHT_FILE_KEYS:
+        if tool_input.get(key):
+            return (
+                f"pm may not choose where Playwright saves a file ('{key}'); omit it so "
+                "output goes to .playwright-mcp/, which is deleted after the check"
+            )
+
+    if tool == "browser_press_key" and BROWSER_BLOCKED_KEYS.search(str(tool_input.get("key", ""))):
+        return "pm may not press shortcut or function keys in the browser"
+
+    if tool == "browser_file_upload":
+        paths = tool_input.get("paths")
+        if paths is None:
+            return None  # no paths cancels the file chooser, which is harmless
+        if not isinstance(paths, list):
+            return "browser_file_upload paths must be a list"
+        for raw in paths:
+            rel = project_relative(str(raw), project_dir)
+            if rel is None or not rel.startswith(BROWSER_UPLOAD_DIR):
+                return f"pm may upload only files under {BROWSER_UPLOAD_DIR} (sample data), not '{raw}'"
+    return None
+
+
+def check_playwright(agent: str, tool: str, tool_input: dict, project_dir: Path) -> None:
+    """Apply the Playwright rules: pm only, local pages only, sample data only."""
+    short = tool.removeprefix(PLAYWRIGHT_PREFIX)
+    if agent != PM:
+        block(f"{agent} may not use the browser; only pm may, and only on local pages")
+    reason = playwright_call_problem(short, tool_input, project_dir)
+    if reason:
+        block(reason)
+
+
 def check_artifact(agent: str, tool_input: dict) -> None:
     """Let pm read only the design reference files; block every other Artifact use."""
     if agent != PM:
@@ -469,6 +560,8 @@ def main() -> None:
         check_artifact(agent, tool_input)
     elif tool.startswith(BROWSER_PREFIX):
         check_browser(agent, tool, tool_input, project_dir)
+    elif tool.startswith(PLAYWRIGHT_PREFIX):
+        check_playwright(agent, tool, tool_input, project_dir)
 
 
 if __name__ == "__main__":
