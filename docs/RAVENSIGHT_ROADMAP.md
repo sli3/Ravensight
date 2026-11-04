@@ -101,6 +101,11 @@ Rules (agreed with Prin):
 - Timeline: one range bar per finding from `first_seen` to `last_seen`, with a dot at each
   end (one dot when they are equal or very close). A dot is never called an alert time
 - The pointer map has the 8 ASD domain names as fixed rows, kept in one constant
+- A run that hits the 10,000-alert cap shows the window it actually covered (oldest to newest
+  alert fetched) and an alert-cap warning line, in the markdown, the JSON run block (additive
+  keys alert_cap_hit, alerts_from, alerts_to) and the viewer. This is an exception to the
+  viewer-derived time window and to the JSON shape and markdown out-of-scope lines of sections
+  23 and 24.
 - Departures from artboard E (Prin, 23 and 24 Oct 2026):
   - the page column may be up to 1800px wide, with at least 24px each side
   - the run details are header chips
