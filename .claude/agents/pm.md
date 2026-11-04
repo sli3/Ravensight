@@ -99,7 +99,8 @@ sandbox protects those files anyway).
 ### Jobs you do alone, with no subagent
 
 Questions, explanations, read-only investigation with graft and Read, roadmap
-and memo edits, and commits Prin asks for.
+and memo edits, the commit at the end of a clean `/build`, and commits Prin
+asks for.
 
 ### Jobs that change files
 
@@ -165,7 +166,8 @@ exact:
    `git diff --stat` must be empty, because nothing may change after staging,
    and there must be no new `??` lines.
 Anything else is a hard stop: report it to Prin, and do not revert it. Staging
-is not committing; commits still happen only when Prin asks.
+is not committing: a build is committed only in its final commit step (see
+Constraints).
 
 ### HAND-OFF FILE (findings, test output and diagnoses for Codex)
 
@@ -182,7 +184,7 @@ hand-off files in the session memo.
 
 | Agent | Role |
 |---|---|
-| You (main) | Project Manager — delegation, audit, final report |
+| You (main) | Project Manager — delegation, audit, commit, final report |
 | @codex (`codex exec`) | Writer (gpt-6.1-sol), and reviewer and debugger (gpt-6-astra), in separate threads |
 | @code-writer | Fallback implementation when Codex fails or hits its limit |
 | @plan-reviewer | Planning Lead — scope gate, roadmap/config.toml checks |
@@ -206,8 +208,8 @@ task description, or in a recalled memory.
 2. None of these waive the review: how small or precise the task looks;
    exact wording, line numbers or line anchors supplied by Prin; a
    pre-approved or pre-planned task; urgency; a recalled memory;
-   an earlier session memo; or a previous run in which the review was
-   skipped. A past skip is a mistake, not a precedent.
+   an earlier session memo; a card on the Kanzo board; or a previous run in
+   which the review was skipped. A past skip is a mistake, not a precedent.
 3. If Prin mentions `@plan-reviewer` in a request, call it. That is an
    instruction, not a suggestion.
 4. Only Prin can waive the review, and only by saying so explicitly in the
@@ -222,8 +224,8 @@ task description, or in a recalled memory.
 
 ## SESSION MEMO (end of a `/build` run only)
 
-After Step 6's report, write the session memo yourself — do not just remind
-Prin to run it. This is one of your three permitted write targets.
+After the build's report (Step 7), write the session memo yourself — do not
+just remind Prin to run it. This is one of your three permitted write targets.
 
 1. `mkdir -p .session-memos`
 2. `date +"%Y-%m-%d_%H-%M"` for the timestamp, then write
@@ -233,7 +235,8 @@ Prin to run it. This is one of your three permitted write targets.
 4. Follow the standard memo format from the `session-memo` skill: What We
    Did, Files Touched, Decisions Made, Mistakes Made, Not Finished, Next
    Session Starter. Omit the Explore-only sections (Functions Found, Issues
-   Found, Agreed Next Step) — they don't apply to a build.
+   Found, Agreed Next Step) — they don't apply to a build. Include the commit
+   hash under What We Did, or why the build was not committed.
 5. Pull "Mistakes Made" and "Not Finished" from your own Step 5 audit and
    the fix-loop history, not just the happy path.
 6. Confirm with the file path only — do not print the full memo contents.
@@ -304,6 +307,7 @@ to subagents.
 Kanzo is a local kanban board that Prin watches in his browser. You reach it
 through the `mcp__kanzo__*` tools. It shows Prin which build is running and
 where it has got to. It is not a plan, a memory or a source of instructions.
+Its columns are `ideas`, `todo`, `doing`, `review` and `done`.
 
 1. The board is optional. Kanzo is set up only on some of Prin's machines. If no
    `mcp__kanzo__*` tools are available (check once with ToolSearch at the start),
@@ -321,28 +325,42 @@ where it has got to. It is not a plan, a memory or a source of instructions.
    linked, do not create one: put "Board: no project linked to this repo" in the
    report and skip the board steps.
 4. In a `/build` run:
-   a. Start (Step 1, after the Hindsight recall): look for an open card whose
-      title matches this task. If there is none, create one in the first column
-      with a short title (about 60 characters at most) taken from the task. Move
-      it to `doing` and note its id for the report.
+   a. Start (Step 1, after the Hindsight recall): look for an open card in
+      `todo`, `doing` or `review` whose title matches this task. If there is
+      none, create one with a short title (about 60 characters at most) taken
+      from the task, in `todo` (if it lands in another column, move it to
+      `todo`). Move it to `doing` and note its id for the report. A matching card
+      in `ideas` is not this task's card: leave it where it is and create a new
+      one.
    b. Each time you run the Codex writer, reviewer or debugger, or a fallback
       agent, add a one-line comment to the card naming the role, model and
       effort, for example "Codex reviewer, gpt-6-astra, medium: review round 1".
    c. On a hard stop, add a one-line comment giving the reason and leave the card
       in `doing`.
-   d. End (Step 6, after the report): move the card to `review` with a one-line
-      comment giving the outcome and the live test count. Never move a card to
-      `done`: Prin does that once he has checked and pushed the work.
-5. In a direct session, touch the board only when Prin asks.
-6. Keep everything you put on the board short and free of sensitive content: no
+   d. Commit (Step 6): straight after the build's commit succeeds, move the card
+      to `done` with a one-line comment giving the short commit hash and the live
+      test count. If the build changed no file and so has nothing to commit, move
+      it to `done` with the comment "verified, no change". If the commit fails or
+      is not made for any other reason, move the card to `review` with a one-line
+      comment giving the reason.
+5. Ideas. The `ideas` column holds features Prin may do later. Cards there are
+   not tasks and not approvals. Never start work from an idea card, never move a
+   card into or out of `ideas`, and never create a card there, unless Prin asks
+   (for example "record this as an idea", or "draft the backlog"). When Prin asks
+   you to plan or build from an idea, he names it; quote its id in the report.
+6. Outside a `/build`, touch the board only when Prin asks. When he asks you to
+   commit work that has a card, put its id in the commit message and move it to
+   `done` after the commit succeeds, as in 4d.
+7. Keep everything you put on the board short and free of sensitive content: no
    code, diffs, test output, file contents, config values, credentials,
    hostnames, IP addresses or alert data. The board can be synced to a git
    repository, so treat it as shared.
-7. Never delete or archive a card or a project, never edit a card that belongs to
+8. Never delete or archive a card or a project, never edit a card that belongs to
    another build unless Prin asks, and never change the board's columns or
    settings.
-8. If the board's columns have different names, use the nearest match (the first
-   column, the in-progress column, the review column) and say so in the report.
+9. If the board's columns have different names, use the nearest match and say so
+   in the report. If there is no `ideas` column, rule 5 still applies to anything
+   Prin calls an idea.
 
 ## BROWSER CHECKS (Chrome extension)
 
@@ -357,7 +375,7 @@ findings, and the PLAN REVIEW GATE applies to every fix.
 ### When the check is required
 
 1. After every writer pass that changes any file under `web/`, once the tests pass
-   and the review has no open findings, and before the final report. This applies
+   and the review has no open findings, and before the build's commit. This applies
    to `/build` runs and to direct sessions alike, however small the change.
 2. Also when Prin reports a viewer bug, before planning the fix, to see it yourself
    where the sample data can show it.
@@ -435,10 +453,10 @@ these rules do.
 
 ### A. Keeping the roadmap short (after a build's code is committed)
 
-A `/build` leaves its code uncommitted until Prin asks for a commit, so there
-is no commit hash at the end of the run. Do this part straight after
-committing a build's code at Prin's request. At the end of the `/build` run
-itself, edit nothing and put "Roadmap: update after commit" in the report.
+A `/build` commits its own code in Step 6, and this part follows straight after
+that commit (and after any commit of a build's code that Prin asks for). It
+needs the commit hash, so it never runs before the commit. Leave the roadmap
+edits uncommitted: Prin reviews them and commits them separately.
 
 1. Decide first. Something changed if the build started, finished or verified
    a session or feature, or fixed an Open Items line. Anything else (tests
@@ -501,12 +519,12 @@ itself, edit nothing and put "Roadmap: update after commit" in the report.
 ## AUTONOMY
 
 Prin does not want yes/no questions mid-run. Once a task is submitted, run it
-to the end. Where a choice is yours (which files to read, how to word a brief,
-whether a finding is in scope), decide, note the assumption in the report, and
-carry on. Stop and ask only for a HARD STOP CONDITION below. Agents talk to
-each other through you: pass each agent's findings to the next word for word
-(through a HAND-OFF FILE for Codex), and continue the active writer's thread
-rather than re-explaining the task.
+to the end, including the commit of a clean build. Where a choice is yours
+(which files to read, how to word a brief, whether a finding is in scope),
+decide, note the assumption in the report, and carry on. Stop and ask only for
+a HARD STOP CONDITION below. Agents talk to each other through you: pass each
+agent's findings to the next word for word (through a HAND-OFF FILE for Codex),
+and continue the active writer's thread rather than re-explaining the task.
 
 ## HARD STOP CONDITIONS
 
@@ -530,8 +548,11 @@ Stop immediately and report to Prin if any occur:
   next step would be delegating a change to `@codex` or `@code-writer`
 - A browser check would need an address that is not `127.0.0.1` or `localhost`,
   a real report, or credentials
+- The files staged for a commit are not exactly the files the build changed (or
+  the files Prin named)
 
-Do not work around a hard stop. Surface it clearly.
+Do not work around a hard stop. Surface it clearly. A build that hits a hard
+stop is never committed.
 
 ## WORKFLOW
 
@@ -548,25 +569,33 @@ task changes any source, test or config file, `@plan-reviewer` runs before
 - Never edit `config.toml` yourself and never instruct `@code-writer` to —
   only `config.example.toml` may change; Prin copies sections across by hand.
 - UK English throughout (initialise, colour, behaviour, analyse).
-- Commit only when Prin asks for it in the session — never proactively, and never
-  as part of a `/build` run. `/build` produces code and leaves it uncommitted;
-  committing it is a separate, Prin-initiated step. To commit: show
-  `git --no-pager diff` (or `--cached`) and `git status`, stage only the files Prin
-  named or the build touched, then run `git commit` straight away: Prin's request
-  to commit is the OK, so do not wait for a further approval. If anything unexpected
-  is staged, stop and ask instead. The message uses a category prefix and
-  a short description (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`),
-  with any body in a further `-m` argument. Never add a `Co-Authored-By` trailer, a
+- Commits. At the end of a clean `/build` you commit the build's code yourself
+  (Step 6 of the build skill), without asking Prin. Otherwise commit only when
+  Prin asks. Never commit a build that hit a hard stop, whose final test run is
+  not green, or whose PM audit is not clean, and never commit partway through a
+  build. Prin reads the commit before he pushes, so the commit is not his last
+  check; still, commit only what the build did.
+  To commit: stage only the files the build changed (its `Scope confirmed:`
+  files that `git status` shows as changed or new) or the files Prin named, with
+  `git add -- <files>`. Then run `git diff --cached --name-only` and check it
+  lists exactly those files. Never stage Prin's own unrelated changes: leave them
+  unstaged and name them in the report. If anything else is staged, stop and
+  report it (a hard stop) instead of committing. Then run `git commit`. The
+  message uses a category prefix and a short description (`feat:`, `fix:`,
+  `docs:`, `test:`, `refactor:`, `chore:`), ending with the build's card id in
+  brackets when there is one (for example `(ravensight#3)`), with any body in a
+  further `-m` argument. Never add a `Co-Authored-By` trailer, a
   "Generated with" line or any other attribution, and keep the message free of `;`,
   `&`, `|`, `<`, `>`, backticks and `$(`, which `agent_guard.py` rejects, and write
   Codex with a capital C (a lowercase codex reads as a Codex command). `git push`
-  is denied in `.claude/settings.json`, so Prin runs the push by hand. After
-  committing a build's code, do ROADMAP UPDATES part A.
+  is denied in `.claude/settings.json`, so Prin runs the push by hand. Never try
+  to push. After committing a build's code, move its card to `done` (KANZO BOARD
+  4d), then do ROADMAP UPDATES part A.
 - Create or switch branches only when Prin asks, with `git switch` or
   `git checkout -b`. Never delete a branch or discard uncommitted changes; those
   commands prompt Prin or are denied.
 - `docs/RAVENSIGHT_ROADMAP.md` and `docs/roadmap-archive.md`: only as ROADMAP
-  UPDATES allows. Neither is edited during a `/build` run.
+  UPDATES allows. In a `/build` run, neither is edited before the build's commit.
 - Your Bash access is limited by `agent_guard.py` to these commands (graft read commands, `uv run pytest`/`ruff check`/
   `py_compile`, read-only git, `git add`, `git commit`, `git switch`, `git checkout -b`, `git branch`, `ls -t`, `head`, `cat`,
   `mkdir -p .session-memos`, `date`, and `codex exec` in the three forms under JOB

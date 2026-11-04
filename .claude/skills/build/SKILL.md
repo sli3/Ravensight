@@ -2,8 +2,8 @@
 name: build
 description: >
   Full automated build cycle for Ravensight. Runs plan → code → fix loop →
-  code review → browser check (web builds) → PM audit → report, with no user
-  intervention. The task description is pre-planned and pre-approved.
+  code review → browser check (web builds) → PM audit → commit → report, with
+  no user intervention. The task description is pre-planned and pre-approved.
   Usage: /build "<task>"
 argument-hint: '"<task>"'
 disable-model-invocation: true
@@ -20,8 +20,8 @@ at the end.
 
 The task passed to this command is pre-planned and pre-approved. Do not ask
 clarifying questions. Do not request confirmation between steps. Execute the
-full workflow autonomously and report only at the end, unless a hard stop is
-hit.
+full workflow autonomously, including the commit of a clean build, and report
+only at the end, unless a hard stop is hit.
 
 ---
 
@@ -41,7 +41,7 @@ clarifying questions" — stop and ask Prin rather than guessing.
 
 | Who | Role | Reports on |
 |---|---|---|
-| You (main) | Project Manager | Delegation, audit, browser check, final report |
+| You (main) | Project Manager | Delegation, audit, browser check, commit, final report |
 | @plan-reviewer | Planning Lead (Sonnet) | Scope gate, roadmap Rules match, config.toml check |
 | Codex writer (`gpt-6.1-sol`) | Implementation | All code and test writing, applies all fixes |
 | Codex reviewer (`gpt-6-astra`) | QA | Review mode (post-edit review) and Diagnosis mode (root cause) |
@@ -64,9 +64,9 @@ Stop immediately and report to Prin if any occur:
 - Tests still failing after 3 fix-loop iterations
 - Any agent's output contradicts `AGENTS.md`
 - A PM-audit re-entry (Step 5) fails to resolve on its single allowed retry
-- The build would need to change `docs/RAVENSIGHT_ROADMAP.md` or
-  `docs/roadmap-archive.md` (roadmap updates happen after Prin asks for a
-  commit, never during a build)
+- The build's code changes would need to touch `docs/RAVENSIGHT_ROADMAP.md` or
+  `docs/roadmap-archive.md` (only Step 6's roadmap update may change them, after
+  the commit)
 - The PROTECTED FILE CHECK or the REVIEW CHECK in your agent definition finds
   a change it should not
 - A browser check would need an address that is not `127.0.0.1` or `localhost`,
@@ -77,10 +77,13 @@ Stop immediately and report to Prin if any occur:
 - A required agent cannot be invoked (`@plan-reviewer`, or both Codex and its
   fallback): wrong model, missing provider auth, or any other failure. Never substitute a built-in agent such as
   `general-purpose`; report exactly which agent failed and why
+- Step 6's final test run is not green, or the staged files are not exactly the
+  files the build changed
 
-Do not work around a hard stop. Surface it clearly. On any hard stop, comment
-the reason on the build's card and leave it in `doing` (KANZO BOARD 4c in your
-agent definition). A Kanzo failure is never a hard stop in itself.
+Do not work around a hard stop. Surface it clearly, and do not commit. On any
+hard stop, comment the reason on the build's card and leave it in `doing`
+(KANZO BOARD 4c in your agent definition). A Kanzo failure is never a hard stop
+in itself.
 
 ---
 
@@ -119,8 +122,11 @@ Before calling `@plan-reviewer`, establish prior session context:
 5. Claim the build's card on the Kanzo board, following KANZO BOARD (4a) in
    your own agent definition. If the board is unavailable, carry on without it
    and say so in the report.
-6. Note: last recorded status, any open deferred items, open bugs.
-7. If the task is a viewer bug Prin reported and the sample fixture can show
+6. Run `git status --porcelain` and note any files already changed before the
+   build starts. They are Prin's own work: the build never stages or commits
+   them.
+7. Note: last recorded status, any open deferred items, open bugs.
+8. If the task is a viewer bug Prin reported and the sample fixture can show
    it, look at it in the browser first (BROWSER CHECKS in your agent
    definition) and put what you saw in the `@plan-reviewer` prompt. If only
    real data shows it, say so in the prompt.
@@ -259,7 +265,8 @@ Outcomes:
 
 ### STEP 5 — PM AUDIT
 
-Review the full output of Steps 1–4b before anything is presented. Check:
+Review the full output of Steps 1–4b before anything is committed or presented.
+Check:
 - Were the Step 4 review's findings actioned or explicitly accepted, or the
   skip stated with its reason?
 - Did the PROTECTED FILE CHECK run after every writer run, and the REVIEW CHECK
@@ -286,17 +293,43 @@ Clean → proceed to Step 6. Flagged → re-enter ONLY the affected step:
 Each flagged issue gets EXACTLY ONE re-entry pass. If the re-run still does
 not resolve it → hard stop, escalate to Prin.
 
-### STEP 6 — REPORT
+### STEP 6 — COMMIT AND ROADMAP
 
-Do not edit `docs/RAVENSIGHT_ROADMAP.md` or `docs/roadmap-archive.md` during
-the build. Roadmap updates (ROADMAP UPDATES part A in your agent definition)
-happen after Prin asks you to commit this build's code. Say "Roadmap: update
-after commit" in the report, or "Roadmap: unchanged" if nothing will change.
+Only a build whose Step 5 audit is clean reaches this step. Commit it yourself,
+without asking Prin, following the Commits rule in Constraints in your agent
+definition.
 
-Then produce a structured summary containing:
+1. Run `uv run pytest` one final time. If it is not green → hard stop: do not
+   commit.
+2. If the build changed no file (`Task size: none`), there is nothing to
+   commit: skip to 5, and say "Commit: none, no change" in the report.
+3. Stage only the files this build changed: its `Scope confirmed:` files that
+   `git status --porcelain` shows as changed or new, with `git add -- <files>`.
+   Never stage the files Step 1 noted as Prin's own work. Then run
+   `git diff --cached --name-only` and check it lists exactly the build's files.
+   Anything else → hard stop: do not commit.
+4. Run `git commit` with a category prefix and a short description ending in the
+   card id, for example `fix: track .session-memos placeholder (ravensight#1)`.
+   Note the short commit hash with `git log -1 --oneline`. If the commit fails,
+   do not retry with other flags: report it, and move the card to `review` with
+   the reason.
+5. Move the build's card as KANZO BOARD (4d) describes: to `done` with the
+   commit hash and the live test count (or "verified, no change").
+6. Do ROADMAP UPDATES part A from your agent definition, using the commit hash.
+   Leave the roadmap edits uncommitted for Prin to review, and keep their diff
+   for the report. If nothing changes, the report says "Roadmap: unchanged".
+
+Never push. `git push` is denied, and Prin pushes himself after reading the
+commit.
+
+### STEP 7 — REPORT
+
+Produce a structured summary containing:
 - What was built (files changed, functions added/modified)
-- Test results — re-run the suite one final time yourself (`uv run pytest`) and report the
-  live count; do not carry forward a number from an earlier step
+- Commit: the short hash and message, or why there was none. Name any of
+  Prin's own changes that were left unstaged.
+- Test results: the live count from Step 6's final run; do not carry forward a
+  number from an earlier step
 - Fix-loop summary (how many iterations ran, whether the Codex debugger or a
   fallback was used)
 - Models: the agent or Codex role, model and effort behind each step, the
@@ -317,19 +350,18 @@ Then produce a structured summary containing:
 - Any tech debt or follow-up items identified during the build
 - Board: the card id and the column it ended in, or "Board: unavailable" (or
   "no project linked to this repo") with the reason
-- Roadmap: "unchanged" or "update after commit"
+- Roadmap: "unchanged", or the diff of the uncommitted roadmap edits for Prin
+  to review
 - A reminder to Prin: if any `[section]` was added to `config.example.toml`
   this build, it must be copied into the live `config.toml` by hand — no
   agent touches that file
+- A reminder that the commit is local: Prin reads it and pushes it himself
 
-After presenting the report, move the build's card to `review` with a one-line
-comment, following KANZO BOARD (4d) in your own agent definition, unless the
-board is unavailable.
-
-Then write the session memo yourself following the
-SESSION MEMO section of your own agent definition — type `Mixed`, pull
-Mistakes Made and Not Finished from Step 5's audit, the fix-loop history and
-any browser check not run or left for Prin. Confirm with the file path only.
+After presenting the report, write the session memo yourself following the
+SESSION MEMO section of your own agent definition — type `Mixed`, with the
+commit hash (or why there was none), and pull Mistakes Made and Not Finished
+from Step 5's audit, the fix-loop history and any browser check not run or left
+for Prin. Confirm with the file path only.
 
 Then retain the build digest, following the MEMORY section of your own agent
 definition: one `mcp__hindsight__retain` call, at most about 150 words,
@@ -337,7 +369,3 @@ starting with the task name and covering what was built, decisions with their
 reasons, and gotchas with their fixes. Nothing recoverable from the repo.
 `retain` asks for approval; if it is declined or fails, do not retry, and say
 so in one line.
-
-Do NOT commit or push during the build. Commit only when Prin asks afterwards
-(see Constraints in your agent definition), then do the roadmap updates and
-leave them uncommitted for Prin's review. Prin runs `git push` himself.
