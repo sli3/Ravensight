@@ -6,8 +6,10 @@ No network — reports are built in-memory via Reporter._build_report.
 
 import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -137,6 +139,22 @@ def test_full_report_smoke(tmp_path: Path) -> None:
     assert "## Recommendations" not in report
     assert "- **[C3] High**" in report
     assert "    > **Recommendation:** Enforce key-only authentication." in report
+
+
+def test_alert_cap_warning_is_bold_under_summary(tmp_path: Path) -> None:
+    """The cap warning is the only extra markdown when supplied."""
+    rep = _make_reporter(tmp_path)
+    data = {"summary": "Fetched window summary", "findings": [_cluster()]}
+    warning = "Alert cap hit: only the newest 10,000 alerts were analysed."
+    with patch("ravensight.reporter.datetime") as clock:
+        clock.now.return_value = datetime(2026, 11, 4, 5, tzinfo=timezone.utc)
+        original = rep._build_report(data)
+        capped = rep._build_report({**data, "alert_cap_warning": warning})
+        assert "## Summary\n\nFetched window summary\n\n## Findings" in original
+        assert f"Fetched window summary\n\n**{warning}**\n\n## Findings" in capped
+        assert capped.replace(f"**{warning}**\n\n", "") == original
+        for absent in (None, ""):
+            assert rep._build_report({**data, "alert_cap_warning": absent}) == original
 
 
 def test_no_recommendations_placeholder(tmp_path: Path) -> None:

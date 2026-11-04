@@ -689,6 +689,8 @@ a { color: var(--link); }
     </div>
   </header>
 
+  <p id="alert-cap-warning" class="note" hidden></p>
+
   <p id="message" class="message" role="status" aria-live="polite"></p>
 
   <nav id="nav" class="nav" aria-label="Report sections" hidden>
@@ -824,6 +826,9 @@ const READS = [
   "run.hours",
   "run.level",
   "run.model",
+  "run.alert_cap_hit",
+  "run.alerts_from",
+  "run.alerts_to",
   "findings",
   "findings[].type",
   "findings[].id",
@@ -1481,7 +1486,15 @@ function isBlank(text) {
 function summarise(report, findings) {
   const clusters = findings.filter(function (f) { return f.isCluster; });
   const generatedMs = parseTime(rd(report, "generated_at"));
-  const win = windowOf(generatedMs, rd(report, "run.hours"));
+  const hours = rd(report, "run.hours");
+  const alertsFrom = parseTime(rd(report, "run.alerts_from"));
+  const alertsTo = parseTime(rd(report, "run.alerts_to"));
+  const capped = rd(report, "run.alert_cap_hit") === true &&
+    Number.isFinite(alertsFrom) && Number.isFinite(alertsTo);
+  const win = capped ? {startMs: alertsFrom, endMs: alertsTo} : windowOf(generatedMs, hours);
+  const capWarning = capped ? "Alert cap hit: this report covers only the newest alerts fetched, from " +
+    formatUtc(alertsFrom) + " to " + formatUtc(alertsTo) + ", not the full " +
+    (isNum(hours) && hours > 0 ? hours + " h" : "requested window") + "." : "";
   const level = rd(report, "run.level");
   const bySeverity = {};
   const hosts = [];
@@ -1513,6 +1526,7 @@ function summarise(report, findings) {
     generatedText: formatUtc(generatedMs),
     window: win,
     windowText: win ? formatUtc(win.startMs) + " to " + formatUtc(win.endMs) : "",
+    capWarning: capWarning,
     level: isNum(level) ? String(level) : asText(level),
     model: asText(rd(report, "run.model")),
     clusterCount: clusters.length,
@@ -1624,6 +1638,9 @@ function showSection(id) {
 
 function resetView() {
   resetViewState();
+  const capWarning = document.getElementById("alert-cap-warning");
+  capWarning.textContent = "";
+  capWarning.hidden = true;
   const nav = document.getElementById("nav");
   if (nav) {
     nav.hidden = true;
@@ -1668,6 +1685,9 @@ function kpiCard(label, value, sub) {
 
 function renderHeader(model) {
   const summary = model.summary;
+  const capWarning = document.getElementById("alert-cap-warning");
+  capWarning.textContent = summary.capWarning;
+  capWarning.hidden = !summary.capWarning;
   const subtitle = document.getElementById("run-subtitle");
   const chips = document.getElementById("run-chips");
   let subtitleText = "Report";

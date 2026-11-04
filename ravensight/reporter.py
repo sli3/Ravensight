@@ -1020,6 +1020,10 @@ class Reporter:
             "",
             data.get("summary", "No summary available"),
             "",
+        ])
+        if data.get("alert_cap_warning"):
+            lines.extend([f"**{data['alert_cap_warning']}**", ""])
+        lines.extend([
             "## Findings",
             "",
         ])

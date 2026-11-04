@@ -542,7 +542,15 @@ def test_full_run_passes_run_params_to_generate(
 
     main.main()
 
-    assert captured["run_params"] == {"hours": 6, "agent": "web01", "level": 9, "model": "any"}
+    assert captured["run_params"] == {
+        "hours": 6,
+        "agent": "web01",
+        "level": 9,
+        "model": "any",
+        "alert_cap_hit": False,
+        "alerts_from": None,
+        "alerts_to": None,
+    }
 
 
 def test_full_run_baseline_gets_run_params_without_model(
@@ -573,6 +581,60 @@ def test_full_run_baseline_gets_run_params_without_model(
     assert seen["run_params"] == {"hours": 6, "agent": "web01", "level": 9}
     assert captured["run_params"]["model"] == "any"
     assert captured["run_params"] is not seen["run_params"]
+
+
+@pytest.mark.parametrize(
+    ("matched_total", "cap_hit"), [(12345, True), (2, False), (1, False), (None, False)]
+)
+def test_full_run_passes_alert_coverage_only_to_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    matched_total: int | None,
+    cap_hit: bool,
+) -> None:
+    """Forward the cap flag to analysis and UTC bounds to reports, keeping baseline inputs unchanged."""
+    captured = _capture_generate(monkeypatch, tmp_path)
+    seen: dict[str, Any] = {}
+
+    def fake_fetch(self: wazuh_client.Client, **kwargs: Any) -> list[dict[str, Any]]:
+        """Return unsorted alert times and record the matched count as the client does."""
+        self.last_matched_total = matched_total
+        return [
+            {"_source": {"@timestamp": "2026-11-04T05:00:00.123Z"}},
+            {"_source": {"@timestamp": "2026-11-04T13:30:00+10:30"}},
+        ]
+
+    def fake_analyse(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Record the analysis parameters and return an empty analysis."""
+        seen["analysis"] = kwargs
+        return {"summary": "s", "findings": [], "recommendations": []}
+
+    def fake_update(self: Any, analysis: Any, clusters: Any = None, run_params: Any = None) -> None:
+        """Record the baseline parameters without writing state."""
+        seen["baseline"] = run_params
+
+    monkeypatch.setattr(wazuh_client.Client, "fetch_alerts", fake_fetch)
+    monkeypatch.setattr(analyser, "analyse", fake_analyse)
+    monkeypatch.setattr(analyser, "extract_alert_clusters", lambda alerts: [])
+    monkeypatch.setattr(baseline.Manager, "update", fake_update)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["main.py", "--config", str(_write_config(tmp_path)), "--hours", "6", "--agent", "web01", "--level", "9"],
+    )
+
+    main.main()
+
+    assert seen["analysis"]["alert_cap_hit"] is cap_hit
+    assert seen["analysis"]["lookback_hours"] == 6
+    assert seen["baseline"] == {"hours": 6, "agent": "web01", "level": 9}
+    assert captured["run_params"] == {
+        **seen["baseline"],
+        "model": "any",
+        "alert_cap_hit": cap_hit,
+        "alerts_from": "2026-11-04T03:00:00+00:00",
+        "alerts_to": "2026-11-04T05:00:00.123000+00:00",
+    }
 
 
 def test_report_only_does_not_pass_run_params(

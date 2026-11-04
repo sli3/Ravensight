@@ -41,6 +41,7 @@ FIXTURE4 = ROOT / "tests" / "fixtures" / "report-schema4-sample.json"
 DATASET = ROOT / "data" / "defaults" / "essentials_enterprise_it.json"
 
 MIN_READS = 40
+ALERT_CAP_READS = ["run.alert_cap_hit", "run.alerts_from", "run.alerts_to"]
 
 # Paths the viewer reads that the sample fixture does not hold. Each one must be absent
 # from the fixture and present in EXTRA_PAYLOAD below, so none goes unchecked.
@@ -294,6 +295,8 @@ def test_every_read_exists_in_the_sample_or_extra_payload() -> None:
         if _exists(fixture, entry):
             continue
         if (entry == "trends" or entry.startswith("trends.")) and _exists(fixture4, entry):
+            continue
+        if entry in ALERT_CAP_READS and _exists(fixture4, entry):
             continue
         if entry in OPTIONAL_PATHS and _exists(EXTRA_PAYLOAD, entry):
             continue
@@ -1049,6 +1052,52 @@ def test_days_seen_and_state_words_are_gone_and_more_findings_wording_is_present
         assert old not in text, old
     assert " more findings" in text
     assert "1 more finding" in text
+
+
+def test_alert_cap_reads_are_additive_schema4_fields() -> None:
+    """The cap fields are declared reads in schema 4; the schema 3 sample stays unchanged."""
+    reads = _extract_array("READS", _text())
+    schema3 = _load_json(FIXTURE)
+    schema4 = _load_json(FIXTURE4)
+    for path in ALERT_CAP_READS:
+        assert path in reads
+        assert _exists(schema4, path)
+        assert not _exists(schema3, path)
+    assert schema4["run"]["alert_cap_hit"] is False
+
+
+def test_alert_cap_header_requires_true_flag_and_parseable_bounds() -> None:
+    """Only a true cap flag and two valid bounds replace the existing requested window."""
+    body = _function_body("summarise", _text())
+    assert 'const hours = rd(report, "run.hours");' in body
+    assert 'const alertsFrom = parseTime(rd(report, "run.alerts_from"));' in body
+    assert 'const alertsTo = parseTime(rd(report, "run.alerts_to"));' in body
+    assert 'rd(report, "run.alert_cap_hit") === true &&' in body
+    assert "Number.isFinite(alertsFrom) && Number.isFinite(alertsTo)" in body
+    assert "capped ? {startMs: alertsFrom, endMs: alertsTo} : windowOf(generatedMs, hours)" in body
+    fallback = _function_body("windowOf", _text())
+    assert "!Number.isFinite(generatedMs) || !isNum(hours) || hours <= 0" in fallback
+    assert "startMs: generatedMs - hours * MS_PER_HOUR, endMs: generatedMs" in fallback
+
+
+def test_alert_cap_warning_is_neutral_text_and_cleared_on_reset() -> None:
+    """The warning explains partial coverage as text and is cleared when changing reports."""
+    text = _text()
+    body = _function_body("summarise", text)
+    assert 'const capWarning = capped ? "Alert cap hit:' in body
+    assert "only the newest alerts fetched, from " in body
+    assert 'formatUtc(alertsFrom) + " to " + formatUtc(alertsTo)' in body
+    assert '", not the full "' in body
+    assert 'hours + " h"' in body
+    assert '"requested window") + "." : ""' in body
+    assert '<p id="alert-cap-warning" class="note" hidden></p>' in text
+    header = _function_body("renderHeader", text)
+    assert 'document.getElementById("alert-cap-warning")' in header
+    assert "capWarning.textContent = summary.capWarning;" in header
+    assert "capWarning.hidden = !summary.capWarning;" in header
+    reset = _function_body("resetView", text)
+    assert 'capWarning.textContent = "";' in reset
+    assert "capWarning.hidden = true;" in reset
 
 
 def test_old_chip_list_is_gone() -> None:

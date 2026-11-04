@@ -23,6 +23,7 @@ class Client:
     def __init__(self, config: dict[str, Any], progress: RunReporter | None = None) -> None:
         """Initialise with wazuh config section."""
         self._progress = progress
+        self.last_matched_total: int | None = None
         # Wazuh host (the default Indexer host)
         self.host = config["host"]
 
@@ -140,6 +141,7 @@ class Client:
         data = response.json()
         alerts = data["hits"]["hits"]
         total = self._matched_total(data["hits"])
+        self.last_matched_total = total
         if total is not None and total > len(alerts):
             logger.warning(
                 "Wazuh Indexer matched %d alerts but only %d were fetched; the oldest "

@@ -197,10 +197,14 @@ def main() -> None:
             )
             sys.exit(1)
 
+        alert_cap_hit = (
+            wazuh.last_matched_total is not None and wazuh.last_matched_total > len(alerts)
+        )
+        alerts_from, alerts_to = analyser.alert_time_span(alerts)
         mitre_path = config.get("mitre", {}).get("path") if "mitre" in config else None
         asd_path = config.get("asd", {}).get("path") if "asd" in config else None
         try:
-            analysis = analyser.analyse(alerts, baseline_mgr.load(), config["llm"], embedder=embedder, mitre_path=mitre_path, asd_path=asd_path, platform_hints_path=platform_hints_path, platform_agents_path=platform_agents_path, progress=run_reporter, lookback_hours=args.hours)
+            analysis = analyser.analyse(alerts, baseline_mgr.load(), config["llm"], embedder=embedder, mitre_path=mitre_path, asd_path=asd_path, platform_hints_path=platform_hints_path, platform_agents_path=platform_agents_path, progress=run_reporter, lookback_hours=args.hours, alert_cap_hit=alert_cap_hit)
         except openai.APIConnectionError as e:
             run_reporter.stage("LLM analysis", "fail")
             logger.critical(
@@ -266,7 +270,14 @@ def main() -> None:
         analysis["similar_incidents_unavailable_note"] = _similar_incidents_note(embedder)
         rep = reporter.Reporter(config["reports"])
         run_reporter.stage("Report", "active")
-        report_path = rep.generate(analysis, trends=trends_output, asd_data=asd_data, e8_scores=e8_scores, matched_controls=matched_controls, finding_pointers=finding_pointers, attestation=attestation, run_params={**run_params, "model": config["llm"]["model"]}, essentials=essentials, trends_data=trends_data)
+        report_run_params = {
+            **run_params,
+            "model": config["llm"]["model"],
+            "alert_cap_hit": alert_cap_hit,
+            "alerts_from": alerts_from.isoformat() if alerts_from is not None else None,
+            "alerts_to": alerts_to.isoformat() if alerts_to is not None else None,
+        }
+        report_path = rep.generate(analysis, trends=trends_output, asd_data=asd_data, e8_scores=e8_scores, matched_controls=matched_controls, finding_pointers=finding_pointers, attestation=attestation, run_params=report_run_params, essentials=essentials, trends_data=trends_data)
         run_reporter.stage("Report", "done")
 
     run_reporter.finish(analysis, report_path, counter.warnings, counter.errors)

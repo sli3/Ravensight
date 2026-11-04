@@ -27,6 +27,11 @@ MAX_PROMPT_CLUSTERS = 40
 MAX_PROMPT_CVES = 10
 MAX_SIMILARITY_QUERY_CHARS = 4000
 
+_ALERT_CAP_WARNING = (
+    "Alert cap hit: the Wazuh Indexer matched more than 10,000 alerts, so only "
+    "the newest 10,000 were analysed. Narrow --hours or --agent, or raise --level."
+)
+
 _CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}")
 _PACKAGE_FALLBACK_RE = re.compile(r"^CVE-\d{4}-\d{4,}\s+affects\s+(.+)$")
 _CLUSTER_REF_RE = re.compile(r"^\**\s*\[?\s*C(\d+)\s*\]?\s*\**[\s:\-]*", re.IGNORECASE)
@@ -849,6 +854,8 @@ def analyse(
     asd_path: str | None = None,
     progress: RunReporter | None = None,
     lookback_hours: int | None = None,
+    *,
+    alert_cap_hit: bool = False,
 ) -> dict[str, Any]:
     """
     Analyse security alerts using a remote LLM server.
@@ -870,6 +877,7 @@ def analyse(
         progress: Optional RunReporter for terminal UI service/stage/LLM hooks
         lookback_hours: Report window in hours — similar incidents within this
             window are dropped from the prompt. None disables filtering.
+        alert_cap_hit: Whether the fetched alerts omit older matching alerts.
 
     Returns:
         Analysis dict with summary (built from the alert data, not the LLM text),
@@ -885,7 +893,10 @@ def analyse(
             progress.service("llm", "skipped")
             progress.stage("LLM analysis", "done")
         logger.info("No alerts to analyse")
-        return {"summary": "No alerts", "findings": [], "recommendations": []}
+        result: dict[str, Any] = {"summary": "No alerts", "findings": [], "recommendations": []}
+        if alert_cap_hit:
+            result["alert_cap_warning"] = _ALERT_CAP_WARNING
+        return result
 
     client = OpenAI(
         base_url=llm_config["base_url"],
@@ -1067,16 +1078,43 @@ def analyse(
                 f"Fidelity guard: [{fid}] unsupported in analysis: "
                 f"{', '.join(flags)}"
             )
-    result["summary"] = _build_data_summary(alerts, clusters, lookback_hours)
+    result["summary"] = _build_data_summary(
+        alerts, clusters, lookback_hours, alert_cap_hit=alert_cap_hit
+    )
+    if alert_cap_hit:
+        result["alert_cap_warning"] = _ALERT_CAP_WARNING
     if formatted:
         result["similar_incidents"] = "\n".join(formatted)
     return result
+
+
+def alert_time_span(
+    alerts: list[dict[str, Any]],
+) -> tuple[datetime | None, datetime | None]:
+    """Return the oldest and newest parseable aware alert timestamps in UTC."""
+    oldest: datetime | None = None
+    newest: datetime | None = None
+    for alert in alerts:
+        source = alert.get("_source") or {}
+        timestamp = source.get("@timestamp") or source.get("timestamp") or ""
+        try:
+            moment = datetime.fromisoformat(timestamp)
+        except (TypeError, ValueError):
+            continue
+        if moment.tzinfo is None:
+            continue
+        moment = moment.astimezone(timezone.utc)
+        oldest = moment if oldest is None else min(oldest, moment)
+        newest = moment if newest is None else max(newest, moment)
+    return oldest, newest
 
 
 def _build_data_summary(
     alerts: list[dict[str, Any]],
     clusters: list[dict[str, Any]],
     lookback_hours: int | None,
+    *,
+    alert_cap_hit: bool = False,
 ) -> str:
     """Build the run summary purely from alert data, never from LLM text."""
     hosts: set[str] = set()
@@ -1086,6 +1124,16 @@ def _build_data_summary(
     medium = sum(1 for c in clusters if c["severity"] == "Medium")
     low = sum(1 for c in clusters if c["severity"] == "Low")
     window = f" (last {lookback_hours} h)" if lookback_hours is not None else ""
+    if alert_cap_hit:
+        oldest, newest = alert_time_span(alerts)
+        if oldest is not None and newest is not None:
+            requested = (
+                f"the full {lookback_hours} h" if lookback_hours is not None else "the full requested window"
+            )
+            window = (
+                f" (alerts from {oldest:%Y-%m-%d %H:%M} to {newest:%Y-%m-%d %H:%M} UTC, "
+                f"not {requested})"
+            )
     host_word = "host" if len(hosts) == 1 else "hosts"
     return (
         f"{len(alerts)} alerts in {len(clusters)} clusters across "

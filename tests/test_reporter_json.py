@@ -112,6 +112,29 @@ def test_run_null_by_default_and_echoed(tmp_path: Path) -> None:
     assert _load(rep.generate(data, run_params=params))["run"] == params
 
 
+@pytest.mark.parametrize("capped", [False, True])
+@pytest.mark.parametrize("known_span", [False, True])
+def test_run_echoes_alert_cap_coverage(tmp_path: Path, capped: bool, known_span: bool) -> None:
+    """Coverage is additive in the schema 4 run block, including null timestamp bounds."""
+    params = {
+        "hours": 24,
+        "agent": None,
+        "level": 7,
+        "model": "any",
+        "alert_cap_hit": capped,
+        "alerts_from": "2026-11-04T03:00:00+00:00" if known_span else None,
+        "alerts_to": "2026-11-04T05:00:00+00:00" if known_span else None,
+    }
+    data = {"summary": "s", "findings": [], "alert_cap_warning": "Alert cap hit."}
+    payload = _load(_make_reporter(tmp_path).generate(data, run_params=params))
+    assert payload["schema_version"] == 4
+    assert payload["run"] == params
+    assert "alert_cap_warning" not in payload
+    assert "alerts_from" not in payload
+    assert "alerts_to" not in payload
+    assert "alert_cap_hit" not in payload
+
+
 def test_trends_markdown_string_or_null(tmp_path: Path) -> None:
     """trends_markdown is the opaque trends text, or null when absent."""
     rep = _make_reporter(tmp_path, overwrite=True)
@@ -435,7 +458,15 @@ def test_payload_key_sets_match_schema4_fixture(tmp_path: Path) -> None:
         matched_controls=controls,
         finding_pointers=pointers,
         attestation={"Patch applications": _att("Not assessed")},
-        run_params={"hours": 24, "agent": None, "level": 7, "model": "any"},
+        run_params={
+            "hours": 24,
+            "agent": None,
+            "level": 7,
+            "model": "any",
+            "alert_cap_hit": False,
+            "alerts_from": "2026-01-01T00:00:00+00:00",
+            "alerts_to": "2026-01-01T01:00:00+00:00",
+        },
         essentials=essentials,
         trends_data=trends_data,
     )

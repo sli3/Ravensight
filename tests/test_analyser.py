@@ -6,6 +6,7 @@ is monkeypatched via the ``captured_prompt`` fixture.
 """
 import json
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,7 +14,12 @@ from typing import Any
 import httpx2
 import pytest
 
-from ravensight.analyser import _build_prompt, analyse
+from ravensight.analyser import (
+    _build_data_summary,
+    _build_prompt,
+    alert_time_span,
+    analyse,
+)
 
 HINT_TEXT = "ESP vfat mtime churn is expected and benign"
 
@@ -156,3 +162,80 @@ def test_analyse_httpx2_protocol_error(
         f"LLM request failed while reading the server's reply: {error}"
     )
     assert service_calls == ([("llm", "fail", str(error))] if with_progress else [])
+
+
+def test_alert_time_span_uses_utc_instants() -> None:
+    """Sort unsorted mixed offsets by instant, keeping fractional seconds and timestamp fallback."""
+    alerts = [
+        {"_source": {"@timestamp": "2026-11-04T15:00:00+10:30"}},
+        {"_source": {"@timestamp": "2026-11-04T05:00:00.123Z"}},
+        {"_source": {"timestamp": "2026-11-04T03:00:00+0000"}},
+        {"_source": {"@timestamp": "bad"}},
+        {"_source": {"@timestamp": "2026-11-04T01:00:00"}},
+        {"_source": {"@timestamp": 123}},
+        {"_source": None},
+        {},
+    ]
+    assert alert_time_span(alerts) == (
+        datetime(2026, 11, 4, 3, tzinfo=timezone.utc),
+        datetime(2026, 11, 4, 5, 0, 0, 123000, tzinfo=timezone.utc),
+    )
+
+
+@pytest.mark.parametrize("alerts", [[], [{}], [{"_source": {"@timestamp": "invalid"}}]])
+def test_alert_time_span_without_parseable_times(alerts: list[dict[str, Any]]) -> None:
+    """No parseable aware timestamps gives two null bounds."""
+    assert alert_time_span(alerts) == (None, None)
+
+
+def test_alert_time_span_single_instant() -> None:
+    """One valid timestamp supplies both bounds."""
+    moment = datetime(2026, 11, 4, 3, tzinfo=timezone.utc)
+    assert alert_time_span([{"_source": {"@timestamp": moment.isoformat()}}]) == (moment, moment)
+
+
+def test_data_summary_cap_window_and_fallback() -> None:
+    """A known capped span replaces requested hours; uncapped or unknown spans keep the old text."""
+    clusters = [{"hosts": ["host-1"], "severity": "High"}]
+    alerts = [
+        {"_source": {"@timestamp": "2026-11-04T05:00:00Z"}},
+        {"_source": {"@timestamp": "2026-11-04T13:30:00+10:30"}},
+    ]
+    prefix = "2 alerts in 1 clusters across 1 host — severity: 1 High, 0 Medium, 0 Low clusters"
+    assert _build_data_summary(alerts, clusters, 24) == prefix + " (last 24 h)"
+    assert _build_data_summary(alerts, clusters, 24, alert_cap_hit=False) == prefix + " (last 24 h)"
+    assert _build_data_summary(alerts, clusters, 24, alert_cap_hit=True) == (
+        prefix + " (alerts from 2026-11-04 03:00 to 2026-11-04 05:00 UTC, not the full 24 h)"
+    )
+    assert _build_data_summary([{}, {}], clusters, 24, alert_cap_hit=True) == prefix + " (last 24 h)"
+    assert _build_data_summary(alerts, clusters, None) == prefix
+
+
+@pytest.mark.parametrize("with_alerts", [False, True])
+def test_analyse_alert_cap_warning_is_opt_in(
+    with_alerts: bool, captured_prompt: dict[str, Any]
+) -> None:
+    """Only capped analysis adds the warning, including with no parseable timestamps or no alerts."""
+    alerts = [{"_source": {"rule": {"id": "510", "level": 7}}}] if with_alerts else []
+    default = analyse(alerts, {}, LLM_CONFIG, lookback_hours=24)
+    uncapped = analyse(alerts, {}, LLM_CONFIG, lookback_hours=24, alert_cap_hit=False)
+    capped = analyse(alerts, {}, LLM_CONFIG, lookback_hours=24, alert_cap_hit=True)
+    assert default == uncapped
+    assert "alert_cap_warning" not in default
+    warning = capped.pop("alert_cap_warning")
+    assert capped == default
+    assert warning == (
+        "Alert cap hit: the Wazuh Indexer matched more than 10,000 alerts, so only "
+        "the newest 10,000 were analysed. Narrow --hours or --agent, or raise --level."
+    )
+    assert "\n" not in warning
+
+
+def test_analyse_capped_summary_uses_fetched_span(captured_prompt: dict[str, Any]) -> None:
+    """The analysis entry point passes the cap flag through to the data summary."""
+    alerts = [{"_source": {"@timestamp": "2026-11-04T05:00:00Z", "rule": {"level": 7}}}]
+    result = analyse(alerts, {}, LLM_CONFIG, lookback_hours=24, alert_cap_hit=True)
+    assert result["summary"].endswith(
+        " (alerts from 2026-11-04 05:00 to 2026-11-04 05:00 UTC, not the full 24 h)"
+    )
+    assert result["alert_cap_warning"].startswith("Alert cap hit:")

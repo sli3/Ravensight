@@ -5,7 +5,10 @@
     "hours": 24,
     "agent": null,
     "level": 7,
-    "model": "placeholder-model"
+    "model": "placeholder-model",
+    "alert_cap_hit": false,
+    "alerts_from": "2025-12-31T20:00:00+00:00",
+    "alerts_to": "2025-12-31T23:00:00+00:00"
   },
   "findings": [
     {

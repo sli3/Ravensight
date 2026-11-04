@@ -235,6 +235,29 @@ def test_returns_posted_hits_list(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result is hits
 
 
+def test_matched_total_tracks_each_successful_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Retain capped and uncapped totals, clearing the value when a total is unavailable."""
+    hits = [{"_id": "1"}]
+    payloads = iter([
+        {"hits": {"hits": hits, "total": {"value": 12345, "relation": "eq"}}},
+        {"hits": {"hits": hits, "total": 1}},
+        {"hits": {"hits": [], "total": 0}},
+        {"hits": {"hits": hits, "total": True}},
+        {"hits": {"hits": hits}},
+    ])
+
+    def fake_post(*args: Any, **kwargs: Any) -> _FakeResponse:
+        """Return successive search results for the same client."""
+        return _FakeResponse(next(payloads))
+
+    monkeypatch.setattr(wazuh_client.requests, "post", fake_post)
+    client = wazuh_client.Client({"host": "example.invalid"})
+    assert client.last_matched_total is None
+    for total in (12345, 1, 0, None, None):
+        client.fetch_alerts()
+        assert client.last_matched_total == total
+
+
 _BASE_CONFIG: dict[str, Any] = {"host": "example.invalid"}
 
 

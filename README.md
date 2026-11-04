@@ -520,8 +520,15 @@ and carries `"schema_version": 4`. Top-level keys:
 
 - `schema_version` — integer, currently `4`
 - `generated_at` — generation time in UTC (ISO 8601)
-- `run` — run window, filters and model: `hours`, `agent`, `level` and `model` in a
-  full run, and `null` in a `--report-only` run
+- `run` — run window, filters and model: `hours`, `agent`, `level`, `model`,
+  `alert_cap_hit`, `alerts_from` and `alerts_to` in a full run, and `null` in a
+  `--report-only` run. `alert_cap_hit` is true when more alerts matched than were
+  fetched at the 10,000-alert cap. `alerts_from` and `alerts_to` are the oldest and
+  newest fetched alert times in UTC (ISO 8601), or `null` when no timestamps parse.
+  Capped runs show a bold warning line beneath the markdown summary and, when both
+  times parse, the fetched window instead of the full requested hours in the summary
+  and viewer header. The viewer also shows an alert-cap warning line. Older reports
+  without these keys keep the window derived from `generated_at` and `run.hours`.
 - `findings` — a list; each item has a `type`. Clusters and vulnerabilities carry
   `id`, `severity`, `description`, `count`, `hosts`, `first_seen`, `last_seen`,
   `narrative`, `flags`, `evidence`, `notes`, `cves` and `recommendation`. LLM notes
