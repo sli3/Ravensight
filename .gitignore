@@ -1,5 +1,6 @@
 # Session memos are working notes, not part of the codebase
-.session-memos/
+.session-memos/*
+!.session-memos/.gitkeep
 
 # Claude Code — personal local settings
 .claude/settings.local.json
