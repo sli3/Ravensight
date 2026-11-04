@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import openai
 import requests
 import tomllib
@@ -216,6 +217,13 @@ def main() -> None:
             )
             sys.exit(1)
         except openai.APIError as e:
+            run_reporter.stage("LLM analysis", "fail")
+            logger.critical(
+                f"LLM request failed ({type(e).__name__}: {e}) — check the [llm] settings",
+                exc_info=logging.getLogger().isEnabledFor(logging.DEBUG),
+            )
+            sys.exit(1)
+        except httpx2.HTTPError as e:
             run_reporter.stage("LLM analysis", "fail")
             logger.critical(
                 f"LLM request failed ({type(e).__name__}: {e}) — check the [llm] settings",

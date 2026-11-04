@@ -5,8 +5,13 @@ These tests do not touch the network, ChromaDB or the LLM. The OpenAI client
 is monkeypatched via the ``captured_prompt`` fixture.
 """
 import json
+import logging
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+
+import httpx2
+import pytest
 
 from ravensight.analyser import _build_prompt, analyse
 
@@ -103,3 +108,51 @@ def test_analyse_passes_hint_text_to_llm(
     prompt_text = captured_prompt["messages"][0]["content"]
     assert HINT_TEXT in prompt_text
     assert "/boot/efi" in prompt_text
+
+
+@pytest.mark.parametrize("with_progress", [False, True])
+def test_analyse_httpx2_protocol_error(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    with_progress: bool,
+) -> None:
+    """Log and re-raise raw transport errors, marking LLM progress as failed."""
+    error = httpx2.RemoteProtocolError("server disconnected while reading reply")
+    service_calls: list[tuple[str, str, str]] = []
+
+    def fail_create(**kwargs: Any) -> Any:
+        """Raise a raw transport error when creating the streamed request."""
+        raise error
+
+    class _Progress:
+        """Record service updates before the request fails."""
+
+        def stage(self, name: str, state: str) -> None:
+            """Accept stage updates without terminal output."""
+
+        def service(self, name: str, state: str, detail: str = "") -> None:
+            """Record service status and error details."""
+            service_calls.append((name, state, detail))
+
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=fail_create))
+    )
+    monkeypatch.setattr("ravensight.analyser.OpenAI", lambda **kwargs: client)
+    progress: Any = _Progress() if with_progress else None
+    caplog.set_level(logging.ERROR, logger="ravensight.analyser")
+
+    with pytest.raises(httpx2.RemoteProtocolError) as exc:
+        analyse(
+            alerts=[{"_source": {"rule": {"id": "510", "level": 7}}}],
+            baseline={},
+            llm_config=LLM_CONFIG,
+            progress=progress,
+        )
+
+    assert exc.value is error
+    errors = [rec for rec in caplog.records if rec.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].message == (
+        f"LLM request failed while reading the server's reply: {error}"
+    )
+    assert service_calls == ([("llm", "fail", str(error))] if with_progress else [])

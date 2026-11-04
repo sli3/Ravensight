@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
+import httpx2
 from chromadb.errors import ChromaError
 from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
@@ -1039,6 +1040,11 @@ def analyse(
         if progress is not None:
             progress.service("llm", "fail", detail=str(e))
         logger.error(f"LLM server returned error status: {e}")
+        raise
+    except httpx2.HTTPError as e:
+        if progress is not None:
+            progress.service("llm", "fail", detail=str(e))
+        logger.error(f"LLM request failed while reading the server's reply: {e}")
         raise
 
     analysis_text = full_text.strip()

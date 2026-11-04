@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import httpx
+import httpx2
 import openai
 import pytest
 import requests
@@ -384,6 +385,33 @@ def test_analyse_api_status_error_clean_message(
     assert len(criticals) == 1
     assert "LLM server returned HTTP 401" in criticals[0].message
     assert "api_key and model" in criticals[0].message
+    assert not criticals[0].exc_info
+
+
+def test_analyse_httpx2_read_timeout_clean_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: Any
+) -> None:
+    """A raw httpx2.ReadTimeout yields an actionable message and exit 1."""
+
+    def fail_analyse(*args: Any, **kwargs: Any) -> Any:
+        """Raise as a failed read of the LLM server's reply would."""
+        raise httpx2.ReadTimeout("timed out reading the server's reply")
+
+    monkeypatch.setattr(wazuh_client.Client, "fetch_alerts", lambda self, **kwargs: [])
+    monkeypatch.setattr(analyser, "analyse", fail_analyse)
+    monkeypatch.setattr(
+        sys, "argv", ["main.py", "--config", str(_write_config(tmp_path)), "--hours", "1", "--level", "1"]
+    )
+    caplog.set_level(logging.CRITICAL)
+
+    with pytest.raises(SystemExit) as exc:
+        main.main()
+
+    assert exc.value.code == 1
+    criticals = [rec for rec in caplog.records if rec.levelno == logging.CRITICAL]
+    assert len(criticals) == 1
+    assert "LLM request failed (ReadTimeout" in criticals[0].message
+    assert criticals[0].message.endswith("check the [llm] settings")
     assert not criticals[0].exc_info
 
 
