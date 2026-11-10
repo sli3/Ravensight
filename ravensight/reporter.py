@@ -464,8 +464,10 @@ ESSENTIALS_ATTRIBUTION = "© Commonwealth of Australia 2026"
 ESSENTIALS_LICENCE = "CC BY 4.0"
 ESSENTIALS_LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/"
 ESSENTIALS_CHANGES = (
-    "Restructured from ASD's PDF and XLSX publications into JSON and checked against the "
-    "three documents listed above. Where those documents differ, both versions are kept."
+    "Restructured from ASD's PDF and XLSX publications into JSON and checked against "
+    "three ASD documents: the Assessment evidence guide for enterprise IT, the "
+    "Essentials for enterprise IT - Assessment Workbook and ASD Essentials for enterprise IT. "
+    "Where those documents differ, both versions are kept."
 )
 ESSENTIALS_NOTICE = (
     "UNOFFICIAL community dataset. Not produced, endorsed or supported by ASD. "

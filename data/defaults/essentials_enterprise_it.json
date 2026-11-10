@@ -11,7 +11,7 @@
     "licence_url": "https://creativecommons.org/licenses/by/4.0/",
     "attribution": "© Commonwealth of Australia 2026",
     "copyright_page": "https://www.cyber.gov.au/about-us/copyright",
-    "changes": "Restructured from ASD's PDF and XLSX publications into JSON and checked against the three documents listed above. Where those documents differ, both versions are kept.",
+    "changes": "Restructured from ASD's PDF and XLSX publications into JSON and checked against three ASD documents: the Assessment evidence guide for enterprise IT, the Essentials for enterprise IT - Assessment Workbook and ASD Essentials for enterprise IT. Where those documents differ, both versions are kept.",
     "notice": "UNOFFICIAL community dataset. Not produced, endorsed or supported by ASD. Check against ASD's official documents at cyber.gov.au before relying on it.",
     "retrieved": "2026-10-21",
     "note": "Technique names are ASD's names, not ATT&CK T-IDs. E8 ISM controls were cross-checked against the workbook.",
