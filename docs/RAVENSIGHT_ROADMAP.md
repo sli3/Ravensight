@@ -46,19 +46,15 @@ One line each. Fix them in a session of their own, or close them here with Prin'
 
 - The report shows nothing for a cluster with no commentary. The run log now shows the
   stream's `finish_reason` and warns when a reply stops at `max_tokens`
-- `docker-entrypoint.sh` has no unit tests, seeded default files can drift from
-  `data/defaults/`, and SELinux `:z` mount labels are not handled
+- Seeded default files can drift from `data/defaults/`, and SELinux `:z` mount labels are
+  not handled
 - Never run in a container: `json_output = false` or a bad value, a missing or unreadable
   host `config.toml`, `sync`, and the README's Docker commands
 - The 10,000-alert cap only warns (no pagination), and keyword matching ignores negation
   (by design)
 - The JSON report's known limitations are listed in archive §17
-- Viewer: Safari may misread six-digit fractional seconds in `generated_at`, tick labels have
-  no year, a reversed time range is swapped silently, 500 findings make a very tall page, and
-  an empty notices box shows when all five notice fields are blank
-- Viewer not checked yet: a narrow window, 30 or more findings, the empty-findings state, the
-  opened "N more findings" group, long CIS labels, and printing (closed sections do not
-  print)
+- Viewer: 500 findings make a very tall page. Not checked in a real browser yet: 30 or more
+  findings, printing, and Safari's handling of six-digit fractional seconds
 - Three-part finding not seen in a real report: the Check line, a vulnerability finding with
   CVEs and an unattached note (markdown covered by unit tests only, viewer not seen at all)
 - SCA grouping not seen in a real report: several policies in one run, one policy merged
@@ -116,6 +112,9 @@ Rules (agreed with Prin):
     stack on a narrow one (replaced by section 27 for the finding detail)
   - the order of the sections, the intro box, the terms box and the highlighted
     recommendation: see section 25
+  - a finding whose last time is before its first time shows two dots, no range bar and a
+    note saying so
+  - the timeline label column is narrower when the panel is 480px or less
 
 Built: Session 1, JSON schema version 3 (commit `2af63af`). Session 2, the viewer (commits
 `acce411` and `5a1d60a`), with later style commits and the departures above.
