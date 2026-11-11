@@ -2524,3 +2524,36 @@ Out of scope for the whole section:
 - The report content, the JSON shape and `schema_version`
 - Opening, editing or printing `config.toml` or `.env`
 - Retrying, falling back to another path, or creating folders that are not created today
+
+---
+
+### 33. Docker Options Without the Python Command
+
+**What it does:** Ravensight's own options can follow the service name directly, for example
+`docker compose run --rm ravensight --report-only`, instead of the full
+`docker compose run --rm ravensight python3 main.py --config /app/config.toml --report-only`
+(ravensight#23).
+
+**Design rule:** only `docker-entrypoint.sh` changes how it reads its arguments. `main.py`,
+its options and their defaults are unchanged.
+
+Rules (agreed with Prin):
+- When the first argument after the service name starts with `--`, the entrypoint runs
+  `python3 main.py --config /app/config.toml` followed by every argument as given, as the app
+  user, after the same checks and setup as a normal run
+- With no arguments the default run is unchanged. `sync`, `init-attestation`,
+  `init-essentials-attestation` and a full command (such as `python3 main.py ...` or
+  `python3 scripts/...`) work exactly as today
+- Arguments are passed on unchanged and never parsed by the entrypoint. A `--config` the user
+  gives comes after the default one, so `main.py` uses the user's
+- The README's Docker commands use the short form, and say the full form still works
+
+Built: Session 1, Short option form in the entrypoint (commit `c93c616`).
+
+Out of scope for the whole section:
+- Any change to `main.py`, its options or defaults, or the `Dockerfile`
+- New named commands or aliases (such as `report-only` without dashes)
+- Any change to the container user handling, the ownership repair, seeding, the initial
+  syncs or the config checks
+- Opening, editing or printing `config.toml` or `.env`
+- Any other change to `docker-compose.yml`

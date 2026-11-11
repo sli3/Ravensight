@@ -43,7 +43,7 @@
 | GreyNoise Context for Firewall Sources | ✅ Complete | Archive §30 |
 | Essentials Missing Reason in the Viewer | ✅ Complete | Archive §31 |
 | Friendly File Errors for the Baseline and Reports | ✅ Complete | Archive §32 |
-| Docker Options Without the Python Command | 📋 Planned | §33 below |
+| Docker Options Without the Python Command | ✅ Complete | Archive §33 |
 
 ## Open Items
 
@@ -205,45 +205,6 @@ Out of scope for the whole section:
 - A chart library, any framework and any network request
 - Any other change to the JSON shape, the markdown report, the LLM prompt or analysis logic
 - A web server, authentication, or uploading a report anywhere
-- Opening, editing or printing `config.toml` or `.env`
-
-### 33. Docker Options Without the Python Command
-
-**What it does:** Ravensight's own options can follow the service name directly, for example
-`docker compose run --rm ravensight --report-only`, instead of the full
-`docker compose run --rm ravensight python3 main.py --config /app/config.toml --report-only`
-(ravensight#23).
-
-**Design rule:** only `docker-entrypoint.sh` changes how it reads its arguments. `main.py`,
-its options and their defaults are unchanged.
-
-Rules (agreed with Prin):
-- When the first argument after the service name starts with `--`, the entrypoint runs
-  `python3 main.py --config /app/config.toml` followed by every argument as given, as the app
-  user, after the same checks and setup as a normal run
-- With no arguments the default run is unchanged. `sync`, `init-attestation`,
-  `init-essentials-attestation` and a full command (such as `python3 main.py ...` or
-  `python3 scripts/...`) work exactly as today
-- Arguments are passed on unchanged and never parsed by the entrypoint. A `--config` the user
-  gives comes after the default one, so `main.py` uses the user's
-- The README's Docker commands use the short form, and say the full form still works
-
-#### Session 1 — Short option form in the entrypoint
-
-In scope:
-- `docker-entrypoint.sh`: the rule above
-- `tests/test_docker_entrypoint.py`: tests for the short form, the unchanged default run,
-  the named commands and a full command
-- `README.md`: the Docker run commands, and `docker-compose.yml`'s usage comment only
-
-Out of scope:
-- Any other change to `docker-compose.yml`
-
-Out of scope for the whole section:
-- Any change to `main.py`, its options or defaults, or the `Dockerfile`
-- New named commands or aliases (such as `report-only` without dashes)
-- Any change to the container user handling, the ownership repair, seeding, the initial
-  syncs or the config checks
 - Opening, editing or printing `config.toml` or `.env`
 
 ## Suggested Build Order
