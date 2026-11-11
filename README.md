@@ -407,10 +407,13 @@ Any other command after the image name replaces the default command; the full
 ### Bundled ChromaDB server (`docker compose --profile chroma`)
 
 The `chroma` service in `docker-compose.yml` is opt-in via a Compose
-profile — it is **not** started by a plain `docker compose up`. Every
-command that needs to manage the bundled Chroma container must include
-`--profile chroma` explicitly, or the container is silently never created
-(no warning):
+profile. With Docker Compose 2.20 or newer, add `COMPOSE_PROFILES=chroma`
+to `.env` (uncomment the line in `.env.example` when copying it). Then
+`docker compose run --rm ravensight`, with or without options, starts the
+bundled ChromaDB server first when it is not already running.
+
+Without that line, every command behaves as before: activate the profile
+explicitly with `--profile chroma` to manage the bundled server:
 
 ```bash
 # Start Ravensight and the bundled Chroma server together
@@ -424,8 +427,8 @@ docker compose --profile chroma logs -f chroma
 docker compose --profile chroma down
 ```
 
-To point Ravensight at the bundled server, set in `config.toml`'s
-`[embeddings]` section:
+For Ravensight to use the bundled server, `chroma_host` must still be
+`chroma` in `config.toml`'s `[embeddings]` section:
 
 ```toml
 chroma_host = "chroma"
