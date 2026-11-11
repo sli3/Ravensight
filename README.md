@@ -588,7 +588,8 @@ section from `config.example.toml` into `config.toml`, replace the API key and s
 `enabled = true`. Only public source IPs from firewall findings are sent to
 [GreyNoise's Community API](https://docs.greynoise.io/docs/community-api);
 no other alert data is sent. Its labels appear as outside lookup context in the
-Markdown and JSON evidence. They never change a severity or hide a finding.
+Markdown and JSON evidence, and the viewer shows them as a `greynoise` row in the
+firewall evidence. They never change a severity or hide a finding.
 
 Public source IPs are picked from all of a firewall finding's sources, up to 10
 per finding, independently of the five sources shown in the evidence text. This
