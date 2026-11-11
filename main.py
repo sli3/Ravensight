@@ -148,7 +148,16 @@ def main() -> None:
     run_reporter.stage("Embeddings", "done")
 
     # Pass embedder to baseline.Manager constructor
-    baseline_mgr = baseline.Manager(config["baseline"], embedder=embedder)
+    try:
+        baseline_mgr = baseline.Manager(config["baseline"], embedder=embedder)
+    except OSError as e:
+        logger.critical(
+            f"Baseline file could not be read: {config['baseline']['path']} ({type(e).__name__}) — "
+            "check that it exists and is readable by the user Ravensight runs as "
+            "(in Docker, the container user)",
+            exc_info=logging.getLogger().isEnabledFor(logging.DEBUG),
+        )
+        sys.exit(1)
     wazuh = wazuh_client.Client(config["wazuh"], progress=run_reporter)
 
     platform_hints_path = config.get("platform", {}).get("hints_path") if "platform" in config else None
@@ -164,10 +173,19 @@ def main() -> None:
             trends_output = trend_mgr.generate(trend_baseline, vendor_aliases=vendor_aliases)
             trends_data = trend_mgr.generate_data(trend_baseline, vendor_aliases=vendor_aliases)
 
-        rep = reporter.Reporter(config["reports"])
         note = _similar_incidents_note(embedder)
         report_data = {**baseline_mgr.load(), "similar_incidents_unavailable_note": note}
-        rep.generate(report_data, trends=trends_output, trends_data=trends_data)
+        try:
+            rep = reporter.Reporter(config["reports"])
+            rep.generate(report_data, trends=trends_output, trends_data=trends_data)
+        except OSError as e:
+            logger.critical(
+                f"Report could not be written: {config['reports']['output_dir']} ({type(e).__name__}) — "
+                "check that the folder exists and is writable by the user Ravensight runs as "
+                "(in Docker, the container user)",
+                exc_info=logging.getLogger().isEnabledFor(logging.DEBUG),
+            )
+            sys.exit(1)
         return
 
     with run_reporter.run():
@@ -250,7 +268,17 @@ def main() -> None:
             else 0
         )
         run_reporter.stage("Baseline update", "active", total=count or None)
-        baseline_mgr.update(analysis, clusters=clusters, run_params=run_params)
+        try:
+            baseline_mgr.update(analysis, clusters=clusters, run_params=run_params)
+        except OSError as e:
+            run_reporter.stage("Baseline update", "fail")
+            logger.critical(
+                f"Baseline file could not be saved: {config['baseline']['path']} ({type(e).__name__}) — "
+                "check that the folder exists and is writable by the user Ravensight runs as "
+                "(in Docker, the container user)",
+                exc_info=logging.getLogger().isEnabledFor(logging.DEBUG),
+            )
+            sys.exit(1)
         run_reporter.stage("Baseline update", "done")
 
         trends_output = None
@@ -275,7 +303,6 @@ def main() -> None:
         essentials = _build_essentials(config, analysis, mitre_path, finding_pointers)
         _enrich_greynoise(config, analysis)
         analysis["similar_incidents_unavailable_note"] = _similar_incidents_note(embedder)
-        rep = reporter.Reporter(config["reports"])
         run_reporter.stage("Report", "active")
         report_run_params = {
             **run_params,
@@ -284,7 +311,18 @@ def main() -> None:
             "alerts_from": alerts_from.isoformat() if alerts_from is not None else None,
             "alerts_to": alerts_to.isoformat() if alerts_to is not None else None,
         }
-        report_path = rep.generate(analysis, trends=trends_output, asd_data=asd_data, e8_scores=e8_scores, matched_controls=matched_controls, finding_pointers=finding_pointers, attestation=attestation, run_params=report_run_params, essentials=essentials, trends_data=trends_data)
+        try:
+            rep = reporter.Reporter(config["reports"])
+            report_path = rep.generate(analysis, trends=trends_output, asd_data=asd_data, e8_scores=e8_scores, matched_controls=matched_controls, finding_pointers=finding_pointers, attestation=attestation, run_params=report_run_params, essentials=essentials, trends_data=trends_data)
+        except OSError as e:
+            run_reporter.stage("Report", "fail")
+            logger.critical(
+                f"Report could not be written: {config['reports']['output_dir']} ({type(e).__name__}) — "
+                "check that the folder exists and is writable by the user Ravensight runs as "
+                "(in Docker, the container user)",
+                exc_info=logging.getLogger().isEnabledFor(logging.DEBUG),
+            )
+            sys.exit(1)
         run_reporter.stage("Report", "done")
 
     run_reporter.finish(analysis, report_path, counter.warnings, counter.errors)
