@@ -45,7 +45,7 @@
 | Friendly File Errors for the Baseline and Reports | ✅ Complete | Archive §32 |
 | Docker Options Without the Python Command | ✅ Complete | Archive §33 |
 | ChromaDB Version Check for 1.x Servers | ✅ Complete | Archive §34 |
-| Start ChromaDB with the Ravensight Run | 📋 Planned | §35 below |
+| Start ChromaDB with the Ravensight Run | ✅ Complete | Archive §35 |
 
 ## Open Items
 
@@ -207,40 +207,6 @@ Out of scope for the whole section:
 - A chart library, any framework and any network request
 - Any other change to the JSON shape, the markdown report, the LLM prompt or analysis logic
 - A web server, authentication, or uploading a report anywhere
-- Opening, editing or printing `config.toml` or `.env`
-
-### 35. Start ChromaDB with the Ravensight Run
-
-**What it does:** with `COMPOSE_PROFILES=chroma` in `.env`, a plain
-`docker compose run --rm ravensight` (with or without options) starts the bundled ChromaDB
-server first when it is not already running, so it no longer needs a separate
-`docker compose --profile chroma up -d chroma`.
-
-**Design rule:** Compose does the starting; Ravensight and its container never get access to
-Docker. Without the `chroma` profile, every command behaves exactly as today.
-
-Rules (agreed with Prin):
-- The `ravensight` service gets an optional dependency on `chroma` (`depends_on` with
-  `condition: service_started` and `required: false`, Docker Compose 2.20 or newer)
-- The `chroma` profile is turned on by the user, through `COMPOSE_PROFILES=chroma` in `.env` or
-  `--profile chroma`; no agent edits `.env`
-- `.env.example` gets a commented-out `COMPOSE_PROFILES=chroma` line with a one-line
-  explanation
-- The README's ChromaDB section explains the one-command start, the Compose 2.20 minimum, and
-  that `chroma_host` must still point at `chroma` for Ravensight to use it
-
-#### Session 1 — Optional ChromaDB dependency
-
-In scope:
-- `docker-compose.yml`: the `depends_on` block on `ravensight` only
-- `.env.example`: the commented-out line
-- `README.md`: the ChromaDB section only
-- A static test that `docker-compose.yml` declares the dependency with `required: false`
-
-Out of scope for the whole section:
-- Any change to the `chroma` service (image tag, ports, volumes, restart policy, health check)
-- Ravensight's code, `docker-entrypoint.sh`, the `Dockerfile` and any config key
-- Starting, stopping or checking containers from Ravensight or its entrypoint
 - Opening, editing or printing `config.toml` or `.env`
 
 ## Suggested Build Order

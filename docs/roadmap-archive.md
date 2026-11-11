@@ -2582,3 +2582,33 @@ Out of scope for the whole section:
 - The pinned client version in `requirements.txt` and the image tag in `docker-compose.yml`
 - Any other change to `ravensight/embedder.py`, and any new config key
 - Opening, editing or printing `config.toml` or `.env`
+
+---
+
+### 35. Start ChromaDB with the Ravensight Run
+
+**What it does:** with `COMPOSE_PROFILES=chroma` in `.env`, a plain
+`docker compose run --rm ravensight` (with or without options) starts the bundled ChromaDB
+server first when it is not already running, so it no longer needs a separate
+`docker compose --profile chroma up -d chroma`.
+
+**Design rule:** Compose does the starting; Ravensight and its container never get access to
+Docker. Without the `chroma` profile, every command behaves exactly as today.
+
+Rules (agreed with Prin):
+- The `ravensight` service gets an optional dependency on `chroma` (`depends_on` with
+  `condition: service_started` and `required: false`, Docker Compose 2.20 or newer)
+- The `chroma` profile is turned on by the user, through `COMPOSE_PROFILES=chroma` in `.env` or
+  `--profile chroma`; no agent edits `.env`
+- `.env.example` gets a commented-out `COMPOSE_PROFILES=chroma` line with a one-line
+  explanation
+- The README's ChromaDB section explains the one-command start, the Compose 2.20 minimum, and
+  that `chroma_host` must still point at `chroma` for Ravensight to use it
+
+Built: Session 1, Optional ChromaDB dependency (commit `3e6ed95`).
+
+Out of scope for the whole section:
+- Any change to the `chroma` service (image tag, ports, volumes, restart policy, health check)
+- Ravensight's code, `docker-entrypoint.sh`, the `Dockerfile` and any config key
+- Starting, stopping or checking containers from Ravensight or its entrypoint
+- Opening, editing or printing `config.toml` or `.env`
