@@ -2464,3 +2464,32 @@ Out of scope for the whole section:
 - Showing the extra sources in the evidence text, or changing which five sources are shown
 - Changing the per-run lookup cap or its default
 - New data or wording beyond the Rules
+
+---
+
+### 31. Essentials Missing Reason in the Viewer
+
+**What it does:** when a report has no ASD Essentials data, the viewer names the actual cause
+instead of listing both possible causes, using the JSON's `run` field, which is null only in
+report-only runs (board card ravensight#18).
+
+**Design rule:** the viewer says only what the JSON shows. It never guesses a cause the JSON
+cannot tell apart.
+
+Rules (agreed with Prin, 11 Nov 2026):
+- `essentials` null and `run` null: the notice says the report came from a report-only run,
+  which never includes Essentials data
+- `essentials` null and `run` an object: the notice says this run left it out because the
+  `[essentials]` dataset was not set or could not be loaded
+- Any other shape (no `run` key, or a schema 3 report): keep today's notice naming both causes
+- The rest of the Essentials section, its ASD notices and every other part of the viewer stay
+  as they are
+
+Built: Session 1, Name the cause (commit `fa8b513`).
+
+Out of scope for the whole section:
+- Recording in the JSON why Essentials was left out (a new field), and any change to
+  `schema_version`
+- Any rating, and any change to the ASD notices
+- Opening, editing or printing `config.toml` or `.env`
+- `ravensight/reporter.py`, `main.py` and the test fixtures

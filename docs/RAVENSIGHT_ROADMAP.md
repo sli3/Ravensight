@@ -41,7 +41,7 @@
 | Viewer Reading Order Sentence | ✅ Complete | Archive §28 |
 | Essential Eight Summary in the Viewer | ✅ Complete | Archive §29 |
 | GreyNoise Context for Firewall Sources | ✅ Complete | Archive §30 |
-| Essentials Missing Reason in the Viewer | 📋 Planned | §31 below |
+| Essentials Missing Reason in the Viewer | ✅ Complete | Archive §31 |
 | Friendly File Errors for the Baseline and Reports | 📋 Planned | §32 below |
 
 ## Open Items
@@ -204,39 +204,6 @@ Out of scope for the whole section:
 - A chart library, any framework and any network request
 - Any other change to the JSON shape, the markdown report, the LLM prompt or analysis logic
 - A web server, authentication, or uploading a report anywhere
-- Opening, editing or printing `config.toml` or `.env`
-
-### 31. Essentials Missing Reason in the Viewer
-
-**What it does:** when a report has no ASD Essentials data, the viewer names the actual cause
-instead of listing both possible causes, using the JSON's `run` field, which is null only in
-report-only runs (board card ravensight#18).
-
-**Design rule:** the viewer says only what the JSON shows. It never guesses a cause the JSON
-cannot tell apart.
-
-Rules (agreed with Prin, 11 Nov 2026):
-- `essentials` null and `run` null: the notice says the report came from a report-only run,
-  which never includes Essentials data
-- `essentials` null and `run` an object: the notice says this run left it out because the
-  `[essentials]` dataset was not set or could not be loaded
-- Any other shape (no `run` key, or a schema 3 report): keep today's notice naming both causes
-- The rest of the Essentials section, its ASD notices and every other part of the viewer stay
-  as they are
-
-#### Session 1 — Name the cause
-
-In scope:
-- The missing-Essentials notice in `web/index.html`, and `tests/test_web_viewer.py`
-- A browser check on the sample fixture
-
-Out of scope:
-- `ravensight/reporter.py`, `main.py` and the test fixtures
-
-Out of scope for the whole section:
-- Recording in the JSON why Essentials was left out (a new field), and any change to
-  `schema_version`
-- Any rating, and any change to the ASD notices
 - Opening, editing or printing `config.toml` or `.env`
 
 ### 32. Friendly File Errors for the Baseline and Reports
