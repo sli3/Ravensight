@@ -41,6 +41,8 @@
 | Viewer Reading Order Sentence | ✅ Complete | Archive §28 |
 | Essential Eight Summary in the Viewer | ✅ Complete | Archive §29 |
 | GreyNoise Context for Firewall Sources | ✅ Complete | Archive §30 |
+| Essentials Missing Reason in the Viewer | 📋 Planned | §31 below |
+| Friendly File Errors for the Baseline and Reports | 📋 Planned | §32 below |
 
 ## Open Items
 
@@ -202,6 +204,74 @@ Out of scope for the whole section:
 - A chart library, any framework and any network request
 - Any other change to the JSON shape, the markdown report, the LLM prompt or analysis logic
 - A web server, authentication, or uploading a report anywhere
+- Opening, editing or printing `config.toml` or `.env`
+
+### 31. Essentials Missing Reason in the Viewer
+
+**What it does:** when a report has no ASD Essentials data, the viewer names the actual cause
+instead of listing both possible causes, using the JSON's `run` field, which is null only in
+report-only runs (board card ravensight#18).
+
+**Design rule:** the viewer says only what the JSON shows. It never guesses a cause the JSON
+cannot tell apart.
+
+Rules (agreed with Prin, 11 Nov 2026):
+- `essentials` null and `run` null: the notice says the report came from a report-only run,
+  which never includes Essentials data
+- `essentials` null and `run` an object: the notice says this run left it out because the
+  `[essentials]` dataset was not set or could not be loaded
+- Any other shape (no `run` key, or a schema 3 report): keep today's notice naming both causes
+- The rest of the Essentials section, its ASD notices and every other part of the viewer stay
+  as they are
+
+#### Session 1 — Name the cause
+
+In scope:
+- The missing-Essentials notice in `web/index.html`, and `tests/test_web_viewer.py`
+- A browser check on the sample fixture
+
+Out of scope:
+- `ravensight/reporter.py`, `main.py` and the test fixtures
+
+Out of scope for the whole section:
+- Recording in the JSON why Essentials was left out (a new field), and any change to
+  `schema_version`
+- Any rating, and any change to the ASD notices
+- Opening, editing or printing `config.toml` or `.env`
+
+### 32. Friendly File Errors for the Baseline and Reports
+
+**What it does:** a baseline file that cannot be read or saved, or a reports folder that cannot
+be written, ends the run with one CRITICAL line naming the path and what to check, instead of a
+Python traceback, as Ravensight already does for a missing or invalid config and unreachable
+Wazuh or LLM servers (board card ravensight#14).
+
+**Design rule:** same pattern as the existing start-up errors in `main.py`: one CRITICAL line,
+the traceback only at `--log-level DEBUG`, exit code 1.
+
+Rules (agreed with Prin, 11 Nov 2026):
+- Covered: an OS error (for example permission denied, or a folder where a file should be)
+  when loading the baseline, saving the baseline, or creating or writing the markdown report
+- The line names the path and says to check that it exists and is readable or writable by the
+  user Ravensight runs as (in Docker, the container user)
+- A baseline that is not valid JSON keeps today's behaviour (a warning, then a fresh baseline)
+- The JSON report's existing write warning, the ChromaDB, GreyNoise and attestation warnings,
+  and every other error message stay as they are
+- Nothing in the line may come from `config.toml` except the path itself
+
+#### Session 1 — Catch the file errors
+
+In scope:
+- `main.py`, and if needed `ravensight/baseline.py` and `ravensight/reporter.py`, with tests
+- `README.md` if it lists start-up errors
+
+Out of scope:
+- Retrying, falling back to another path, or creating folders that are not created today
+
+Out of scope for the whole section:
+- New config keys, and any change to `config.example.toml`
+- Changing how a non-JSON baseline is handled
+- The report content, the JSON shape and `schema_version`
 - Opening, editing or printing `config.toml` or `.env`
 
 ## Suggested Build Order
