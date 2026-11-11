@@ -801,6 +801,61 @@ def test_e8_status_needs_attested_before_a_level() -> None:
     assert body.index('declaredStatus === "Attested"') < body.index("Attested at ML")
 
 
+def test_e8_cards_require_a_declaration_findings_or_controls() -> None:
+    """Only the two declared statuses, findings or controls keep a strategy card."""
+    body = _function_body("renderE8", _text())
+    assert (
+        'row.declaredStatus === "Attested" || row.declaredStatus === "Not applicable" ||'
+        "\n        row.relatedFindings.length > 0 || row.controls.length > 0"
+    ) in body
+    assert "carded.push(row)" in body
+    assert "folded.push(row.name)" in body
+    assert "if (row.isUnmapped) {\n      continue;" in body
+    assert 'row.declaredStatus !== NOT_ASSESSED' not in body
+    assert '.concat(model.e8.rows.filter(function (r) { return r.isUnmapped; }))' in body
+
+
+def test_e8_folded_line_uses_fixed_wording_and_text_only_names() -> None:
+    """The folded note lists names with no count, percentage or rating wording."""
+    text = _text()
+    match = re.search(r'const E8_FOLDED_PREFIX = "([^"]*)";', text)
+    assert match is not None
+    wording = match.group(1)
+    assert wording == "Not assessed, no related findings: "
+    body = _function_body("renderE8", text)
+    assert 'el("p", E8_FOLDED_PREFIX + folded.join(", ") + ".", "note")' in body
+    assert text.count("Not assessed, no related findings: ") == 1
+    line = next(line for line in body.splitlines() if "E8_FOLDED_PREFIX" in line)
+    assert not re.search(r"\b(count|percentage|rating|score)\b|%", wording + line)
+    assert not re.search(r"\d", wording)
+    assert "folded.length" not in line
+    assert "String(" not in line
+
+
+def test_e8_only_builds_a_grid_when_cards_exist() -> None:
+    """Folded-only rows get a note without an empty grid or the zero-row message."""
+    body = _function_body("renderE8", _text())
+    assert 'body.appendChild(el("p", E8_NOTE, "note"))' in body
+    assert "if (model.e8.rows.length === 0) {" in body
+    assert 'This report has no Essential Eight data.' in body
+    assert (
+        'else if (rows.length > 0) {\n'
+        '    body.appendChild(add(el("div", "", "cards"), rows.map(buildE8Card)));'
+    ) in body
+    assert "if (folded.length > 0) {" in body
+    assert body.index('"cards"') < body.index("E8_FOLDED_PREFIX")
+
+
+def test_e8_cards_do_not_stretch_or_space_the_status_away() -> None:
+    """Cards align at the top and keep their status directly below the title."""
+    text = _text()
+    cards = re.search(r"^\.cards \{([^{}]*)\}", text, re.MULTILINE)
+    card = re.search(r"^\.card \{([^{}]*)\}", text, re.MULTILINE)
+    assert cards is not None and card is not None
+    assert "align-items: start" in cards.group(1)
+    assert "justify-content: space-between" not in card.group(1)
+
+
 def test_page_has_no_img_and_no_external_url() -> None:
     """No img tag, no http address, and no protocol-relative address in the whole file."""
     text = _text()

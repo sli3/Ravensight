@@ -571,7 +571,7 @@ a { color: var(--link); }
 .rating-reason { flex: 2 1 260px; min-width: 0; font-size: 14px; color: var(--text-secondary); overflow-wrap: anywhere; }
 
 /* Essential Eight cards */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: start; }
 .card {
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -581,7 +581,6 @@ a { color: var(--link); }
   gap: 10px;
   min-height: 104px;
   box-sizing: border-box;
-  justify-content: space-between;
   min-width: 0;
 }
 .card-name { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
@@ -798,6 +797,7 @@ const ESSENTIALS_STATEMENT = "Ravensight reads alerts, not system settings, so i
 const E8_NOTE = "Kept alongside the Essentials while ASD transitions: ASD has said it plans to deprecate " +
   "the Essential Eight in about 12 months and retire it in about 24. " +
   "Ratings come only from the operator's attestation file.";
+const E8_FOLDED_PREFIX = "Not assessed, no related findings: ";
 const NO_COMMENTARY_NARRATIVE = "The model wrote no commentary for this cluster. " +
   "The evidence below is the original alert data.";
 const NO_RECOMMENDATION_TEXT = "No recommendation was generated.";
@@ -2544,12 +2544,28 @@ function renderE8(model) {
   const body = document.getElementById("e8-body");
   clear(body);
   body.appendChild(el("p", E8_NOTE, "note"));
-  const rows = model.e8.rows.filter(function (r) { return !r.isUnmapped; })
+  const carded = [];
+  const folded = [];
+  for (const row of model.e8.rows) {
+    if (row.isUnmapped) {
+      continue;
+    }
+    if (row.declaredStatus === "Attested" || row.declaredStatus === "Not applicable" ||
+        row.relatedFindings.length > 0 || row.controls.length > 0) {
+      carded.push(row);
+    } else {
+      folded.push(row.name);
+    }
+  }
+  const rows = carded
     .concat(model.e8.rows.filter(function (r) { return r.isUnmapped; }));
-  if (rows.length === 0) {
+  if (model.e8.rows.length === 0) {
     body.appendChild(el("p", "This report has no Essential Eight data.", "empty"));
-  } else {
+  } else if (rows.length > 0) {
     body.appendChild(add(el("div", "", "cards"), rows.map(buildE8Card)));
+  }
+  if (folded.length > 0) {
+    body.appendChild(el("p", E8_FOLDED_PREFIX + folded.join(", ") + ".", "note"));
   }
   showSection("e8");
 }

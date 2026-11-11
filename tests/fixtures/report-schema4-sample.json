@@ -92,6 +92,21 @@
           ]
         }
       ]
+    },
+    "Restrict Microsoft Office macros": {
+      "status": "Not assessed",
+      "related_findings": [],
+      "related_controls": []
+    },
+    "Regular backups": {
+      "status": "Not assessed",
+      "related_findings": [],
+      "related_controls": []
+    },
+    "Multi-factor authentication": {
+      "status": "Not assessed",
+      "related_findings": [],
+      "related_controls": []
     }
   },
   "finding_pointers": [
@@ -174,6 +189,11 @@
       "status": "Not assessed",
       "level": null,
       "reason": ""
+    },
+    "Restrict Microsoft Office macros": {
+      "status": "Not applicable",
+      "level": null,
+      "reason": "Placeholder reason"
     }
   }
 }
