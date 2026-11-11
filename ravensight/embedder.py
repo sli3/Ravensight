@@ -119,10 +119,10 @@ class Embedder:
             self._check_server_version()
 
     def _check_server_version(self) -> None:
-        """Log a warning when the ChromaDB server major.minor version differs from the client's."""
+        """Log a warning when the ChromaDB server major version differs from the client's."""
         server_version = str(self._client.get_version())
         client_version = chromadb.__version__
-        if server_version.split(".")[:2] != client_version.split(".")[:2]:
+        if server_version.split(".")[0] != client_version.split(".")[0]:
             logger.warning(
                 f"ChromaDB version mismatch: client {client_version}, server {server_version}"
             )
