@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+# Options given after the service name are passed to Ravensight.
+case "${1:-}" in
+    --*) set -- python3 main.py --config /app/config.toml "$@" ;;
+esac
+
 # All Ravensight settings live in the mounted /app/config.toml. This script
 # only handles Docker concerns: the container user, folder ownership, seeding
 # default files and the initial reference-data syncs. The container paths are

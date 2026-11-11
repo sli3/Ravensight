@@ -11,6 +11,7 @@ services:
       - ${RAVENSIGHT_HOST_CONFIG_PATH:-./config.toml}:/app/config.toml:ro
     # Default run is a normal analysis pass (see Dockerfile CMD).
     # Override at the command line for a one-off, e.g.:
+    #   docker compose run --rm ravensight --report-only
     #   docker compose run --rm ravensight sync
 
   # Optional bundled ChromaDB server — only starts under the 'chroma' profile.

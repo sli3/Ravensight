@@ -391,13 +391,18 @@ whether they already exist, then exits.
 
 ### Passing extra flags to the analysis run
 
-Anything else after the image name overrides the default command, but still
-runs through the same start-up checks:
+Options that start with `--` after the image name are passed to Ravensight
+after the same start-up checks:
 
 ```bash
 docker run --env-file .env -v ./config.toml:/app/config.toml:ro -v ./data:/app/data -v ./reports:/app/reports ravensight \
-  python3 main.py --config /app/config.toml --hours 1 --level 12
+  --hours 1 --level 12
+# or, with Compose
+docker compose run --rm ravensight --hours 1 --level 12
 ```
+
+Any other command after the image name replaces the default command; the full
+`python3 main.py --config /app/config.toml ...` form still works.
 
 ### Bundled ChromaDB server (`docker compose --profile chroma`)
 
