@@ -42,7 +42,7 @@
 | Essential Eight Summary in the Viewer | ✅ Complete | Archive §29 |
 | GreyNoise Context for Firewall Sources | ✅ Complete | Archive §30 |
 | Essentials Missing Reason in the Viewer | ✅ Complete | Archive §31 |
-| Friendly File Errors for the Baseline and Reports | 📋 Planned | §32 below |
+| Friendly File Errors for the Baseline and Reports | ✅ Complete | Archive §32 |
 
 ## Open Items
 
@@ -204,41 +204,6 @@ Out of scope for the whole section:
 - A chart library, any framework and any network request
 - Any other change to the JSON shape, the markdown report, the LLM prompt or analysis logic
 - A web server, authentication, or uploading a report anywhere
-- Opening, editing or printing `config.toml` or `.env`
-
-### 32. Friendly File Errors for the Baseline and Reports
-
-**What it does:** a baseline file that cannot be read or saved, or a reports folder that cannot
-be written, ends the run with one CRITICAL line naming the path and what to check, instead of a
-Python traceback, as Ravensight already does for a missing or invalid config and unreachable
-Wazuh or LLM servers (board card ravensight#14).
-
-**Design rule:** same pattern as the existing start-up errors in `main.py`: one CRITICAL line,
-the traceback only at `--log-level DEBUG`, exit code 1.
-
-Rules (agreed with Prin, 11 Nov 2026):
-- Covered: an OS error (for example permission denied, or a folder where a file should be)
-  when loading the baseline, saving the baseline, or creating or writing the markdown report
-- The line names the path and says to check that it exists and is readable or writable by the
-  user Ravensight runs as (in Docker, the container user)
-- A baseline that is not valid JSON keeps today's behaviour (a warning, then a fresh baseline)
-- The JSON report's existing write warning, the ChromaDB, GreyNoise and attestation warnings,
-  and every other error message stay as they are
-- Nothing in the line may come from `config.toml` except the path itself
-
-#### Session 1 — Catch the file errors
-
-In scope:
-- `main.py`, and if needed `ravensight/baseline.py` and `ravensight/reporter.py`, with tests
-- `README.md` if it lists start-up errors
-
-Out of scope:
-- Retrying, falling back to another path, or creating folders that are not created today
-
-Out of scope for the whole section:
-- New config keys, and any change to `config.example.toml`
-- Changing how a non-JSON baseline is handled
-- The report content, the JSON shape and `schema_version`
 - Opening, editing or printing `config.toml` or `.env`
 
 ## Suggested Build Order
