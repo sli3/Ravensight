@@ -2382,3 +2382,85 @@ Out of scope for the whole section:
 - Reading SCA results from the Wazuh API: only the alerts Ravensight already fetches
 - The LLM prompt, `ravensight/reporter.py`, `web/` and the JSON report shape
 - Opening, editing or printing `config.toml` or `.env`
+
+---
+
+### 29. Essential Eight Summary in the Viewer
+
+**What it does:** the viewer's Essential Eight section shows a full card only for the
+strategies the operator declared or a finding points at, and folds the rest into one line, so
+a report with little or no attestation is no longer a grid of empty "Not assessed" cards.
+
+**Design rule:** the viewer shows only what the JSON holds (`e8_status`, `attestation` and
+`finding_pointers`). It never works out a rating, and "Not assessed" stays the wording for a
+strategy with no declaration.
+
+Rules (agreed with Prin):
+- A strategy gets a full card when the JSON's `attestation` gives it "Attested" or "Not
+  applicable", or when it has related findings or related controls. Every other strategy is
+  named in one line under the cards, saying it is Not assessed and has no related findings
+- When no strategy gets a card, the section shows its deprecation note and that one line only
+- Cards keep their current content and the order of `e8_status`. A card is only as tall as
+  its own content, so a short card has no gap above its status chip
+- The "Unmapped" entry keeps its current display
+- This is an exception to section 23's out-of-scope line "Retiring or changing the Essential
+  Eight section", for the viewer's layout of that section only
+
+Built: Session 1, Fold the unassessed strategies (commit `151c160`).
+
+Out of scope for the whole section:
+- The markdown report, the JSON shape, `ravensight/e8_scorer.py`, `ravensight/reporter.py`
+  and the attestation file format
+- Any count, score, percentage or colour that implies a rating
+- The Essentials section and the rest of the viewer
+
+---
+
+### 30. GreyNoise Context for Firewall Sources
+
+**What it does:** for firewall-block findings, Ravensight can look up the external source IPs
+in GreyNoise's free Community API and show GreyNoise's own label for each one as evidence, so
+internet-wide scanners and known benign services can be told apart from activity aimed at
+this network. Off by default (board card ravensight#3).
+
+**Design rule:** this is the only feature that sends data outside the local network, so it is
+opt-in and sends nothing but public source IPs. GreyNoise's labels are shown as GreyNoise's
+words. Ravensight never changes a severity, hides, merges or drops a finding, or works out a
+rating because of them.
+
+Rules (agreed with Prin, 11 Nov 2026):
+- Off unless `config.toml` has a `[greynoise]` section with `enabled = true`. With no section,
+  or `enabled = false`, no request is made and the report is unchanged
+- Only source IPs from firewall evidence that `_classify_ip_scope` in `ravensight/evidence.py`
+  calls external are looked up. Never internal or private addresses, destinations, host or
+  agent names, or any other alert data
+- The API key is a key in the `[greynoise]` section, like the Indexer password.
+  `config.example.toml` gets a placeholder. The key is never logged or written to a report
+- One IP per request. Answers are cached on disk under `data/` for 24 hours so reruns do not
+  repeat lookups. A run looks up at most a set number of IPs (a config key with a small
+  default), and when GreyNoise reports its rate limit, lookups stop for that run with one
+  warning. Session 1 confirms the endpoint, the response fields and the limits against
+  GreyNoise's own documentation before relying on them
+- Each looked-up IP's GreyNoise classification and name are shown word for word as part of the
+  finding's firewall evidence, in the markdown, the JSON and the viewer, with a label that
+  names GreyNoise as the source. The JSON keys outside the evidence and `schema_version` stay
+  as they are
+- If GreyNoise is unreachable, slow (a short timeout) or answers with an error, the run
+  carries on without it and logs one warning, as with ChromaDB
+- Tests never make a network request
+- No new Python dependency: use an HTTP client the project already has
+
+Built: Session 1, Lookup, cache and evidence (commit `d59a829`); Session 2, Wider source pick
+and a run log line (commit `a205362`); Session 3, Check against a real run (commit `ecfae2f`).
+
+Out of scope for the whole section:
+- Shodan (ravensight#13) or any other outside service, and GreyNoise's paid APIs
+- Looking up anything for findings that are not firewall findings
+- Changing a severity, hiding, merging, sorting or dropping findings, or any rating, score
+  or verdict worked out from GreyNoise's answers
+- Sending GreyNoise's answers to the LLM prompt, and the fidelity guard
+- Viewer code changes and any change to `schema_version`
+- Opening, editing or printing `config.toml` or `.env`
+- Showing the extra sources in the evidence text, or changing which five sources are shown
+- Changing the per-run lookup cap or its default
+- New data or wording beyond the Rules

@@ -39,15 +39,17 @@
 | SCA Check Grouping | ✅ Complete | Archive §26 |
 | Finding in Three Parts | ✅ Complete | Archive §27 |
 | Viewer Reading Order Sentence | ✅ Complete | Archive §28 |
+| Essential Eight Summary in the Viewer | ✅ Complete | Archive §29 |
+| GreyNoise Context for Firewall Sources | ✅ Complete | Archive §30 |
 
 ## Open Items
 
 One line each. Fix them in a session of their own, or close them here with Prin's say-so.
 
-- The report shows nothing for a cluster with no commentary. The run log now shows the
-  stream's `finish_reason` and warns when a reply stops at `max_tokens`
 - Seeded default files can drift from `data/defaults/`, and SELinux `:z` mount labels are
   not handled
+- One `config.toml` serves Docker and host runs, but `chroma_host` and `essentials.path`
+  need different values in each
 - Never run in a container: `json_output = false` or a bad value, a missing or unreadable
   host `config.toml`, `sync`, and the README's Docker commands
 - The 10,000-alert cap only warns (no pagination), and keyword matching ignores negation
