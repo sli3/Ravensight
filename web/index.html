@@ -790,6 +790,8 @@ const NOT_ASSESSED = "Not assessed";
 const ALL_PHASES = "All phases";
 const TICK_COUNT = 5;
 const NO_ESSENTIALS_TEXT = "This report has no ASD Essentials data. Report-only runs never include it, and a full run leaves it out when the [essentials] dataset is not set or could not be loaded.";
+const NO_ESSENTIALS_REPORT_ONLY_TEXT = "This report has no ASD Essentials data. It came from a report-only run, which never includes it.";
+const NO_ESSENTIALS_FULL_TEXT = "This report has no ASD Essentials data. This run left it out because the [essentials] dataset was not set or could not be loaded.";
 const ESSENTIALS_STATEMENT = "Ravensight reads alerts, not system settings, so it never rates or assesses. " +
   "Findings are pointed at principles, and ratings appear only where the operator has declared them. " +
   "Phase is ASD's suggested implementation order, not a rating. " +
@@ -827,6 +829,7 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 const READS = [
   "schema_version",
   "generated_at",
+  "run",
   "run.hours",
   "run.level",
   "run.model",
@@ -1599,6 +1602,19 @@ function buildTrendChart(report) {
   }
 }
 
+function runMode(report) {
+  if (rd(report, "schema_version") !== 4) {
+    return "unknown";
+  }
+  if (Object.prototype.hasOwnProperty.call(report, "run") && report.run === null) {
+    return "report-only";
+  }
+  if (isObj(rd(report, "run"))) {
+    return "full";
+  }
+  return "unknown";
+}
+
 function buildModel(report) {
   const findings = asList(rd(report, "findings")).map(buildFinding).filter(Boolean);
   const trends = rd(report, "trends_markdown");
@@ -1607,6 +1623,7 @@ function buildModel(report) {
     findings: findings,
     e8: buildE8(report),
     essentials: buildEssentials(report),
+    runMode: runMode(report),
     trends: typeof trends === "string" && trends.trim() !== "" ? trends : null,
     trend: buildTrendChart(report)
   };
@@ -2496,7 +2513,9 @@ function renderEssentials(model) {
   clear(body);
   const ess = model.essentials;
   if (!ess) {
-    body.appendChild(el("p", NO_ESSENTIALS_TEXT, "empty"));
+    const text = model.runMode === "report-only" ? NO_ESSENTIALS_REPORT_ONLY_TEXT :
+      model.runMode === "full" ? NO_ESSENTIALS_FULL_TEXT : NO_ESSENTIALS_TEXT;
+    body.appendChild(el("p", text, "empty"));
     showSection("essentials");
     return;
   }

@@ -600,6 +600,8 @@ REQUIRED_PHRASES = [
     "implementation order",
     "Read-only view of the JSON report.",
     "This report has no ASD Essentials data. Report-only runs never include it, and a full run leaves it out when the [essentials] dataset is not set or could not be loaded.",
+    "This report has no ASD Essentials data. It came from a report-only run, which never includes it.",
+    "This report has no ASD Essentials data. This run left it out because the [essentials] dataset was not set or could not be loaded.",
     "ASD Essentials for enterprise IT",
     "Attribution and licence",
     "Declared ratings",
@@ -772,6 +774,40 @@ def test_old_essentials_wording_is_absent() -> None:
     """The old Essentials empty-state wording is absent from the file."""
     text = _text()
     assert "Report-only runs do not include it" not in text
+
+
+def test_essentials_run_mode_requires_schema4_and_explicit_run_shape() -> None:
+    """Only schema 4 with an explicit null or object run identifies the cause."""
+    text = _text()
+    assert "run" in _extract_array("READS", text)
+    body = _function_body("runMode", text)
+    assert re.search(
+        r'if \(rd\(report, "schema_version"\) !== 4\)\s*\{\s*return "unknown";',
+        body,
+    )
+    assert re.search(
+        r'if \(Object\.prototype\.hasOwnProperty\.call\(report, "run"\) && '
+        r'report\.run === null\)\s*\{\s*return "report-only";',
+        body,
+    )
+    assert re.search(
+        r'if \(isObj\(rd\(report, "run"\)\)\)\s*\{\s*return "full";', body,
+    )
+    assert body.index('"schema_version"') < body.index('hasOwnProperty')
+    assert body.rstrip().endswith('return "unknown";')
+    assert "runMode: runMode(report)" in _function_body("buildModel", text)
+
+
+def test_essentials_missing_notice_uses_run_mode_and_text_only() -> None:
+    """The empty notice selects the specific cause or keeps the unknown wording."""
+    body = _function_body("renderEssentials", _text())
+    assert re.search(
+        r'if \(!ess\)\s*\{\s*const text = model\.runMode === "report-only" '
+        r'\? NO_ESSENTIALS_REPORT_ONLY_TEXT :\s*model\.runMode === "full" '
+        r'\? NO_ESSENTIALS_FULL_TEXT : NO_ESSENTIALS_TEXT;',
+        body,
+    )
+    assert 'body.appendChild(el("p", text, "empty"))' in body
 
 
 def test_every_literal_id_lookup_has_one_element() -> None:
