@@ -19,6 +19,7 @@ from ravensight import (
     config_check,
     e8_scorer,
     essentials_scorer,
+    greynoise,
     reporter,
     trending,
     wazuh_client,
@@ -85,6 +86,11 @@ def _build_essentials(
             attestation_path if isinstance(attestation_path, str) else None, dataset
         ),
     }
+
+
+def _enrich_greynoise(config: dict, analysis: dict) -> None:
+    """Add optional outside context only after all local analysis and scoring."""
+    greynoise.enrich_findings(analysis.get("findings", []), config.get("greynoise"))
 
 
 def main() -> None:
@@ -267,6 +273,7 @@ def main() -> None:
         attestation = e8_scorer.load_attestation(attestation_path, asd_data) if asd_data else {}
         run_reporter.stage("E8/ISM scoring", "done")
         essentials = _build_essentials(config, analysis, mitre_path, finding_pointers)
+        _enrich_greynoise(config, analysis)
         analysis["similar_incidents_unavailable_note"] = _similar_incidents_note(embedder)
         rep = reporter.Reporter(config["reports"])
         run_reporter.stage("Report", "active")

@@ -98,6 +98,14 @@ def _format_finding(finding: str | dict) -> list[str]:
     if evidence_text:
         evidence_lines.append(f"    - Evidence: {evidence_text}")
 
+    evidence = finding.get("evidence")
+    firewall = evidence.get("firewall") if isinstance(evidence, dict) else None
+    greynoise = firewall.get("greynoise") if isinstance(firewall, dict) else None
+    if isinstance(greynoise, list) and greynoise and all(
+        isinstance(entry, str) for entry in greynoise
+    ):
+        evidence_lines.append("    - GreyNoise (outside lookup): " + "; ".join(greynoise))
+
     for note in finding.get("notes", []):
         evidence_lines.append(f"    - Note: {note}")
 

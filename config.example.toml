@@ -44,6 +44,16 @@ json_output = true
 [baseline]
 path = "data/baseline_state.json"
 
+# GreyNoise is off by default. Sends only public source IPs from firewall findings
+# to GreyNoise's Community API. Replace the key or keep this whole section commented
+# out: an uncommented placeholder key fails the start-up config check.
+# [greynoise]
+# enabled = false
+# api_key = "YOUR_GREYNOISE_API_KEY"
+# max_lookups = 10
+# cache_path = "data/greynoise_cache.json"
+# timeout_seconds = 5
+
 [trending]
 # Rolling window in days for trend analysis
 window_days = 30

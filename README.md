@@ -21,8 +21,7 @@ markdown security reports (plus a JSON copy) with baseline memory tracking and h
 
 - Connects to the **Wazuh Indexer (OpenSearch)** to pull security alerts by time range,
   agent, or severity level
-- Analyses alert patterns using a **local LLM via llama.cpp** — no data leaves
-  your network
+- Analyses alert patterns using a **local LLM via llama.cpp** on your network
 - Generates **markdown security reports** (plus a JSON copy) summarising threats, anomalies, and
   recommended actions
 - Maintains a **baseline memory** of normal behaviour so repeated noise is
@@ -582,6 +581,23 @@ message instead of a page.
 
 ---
 
+## GreyNoise context
+
+GreyNoise lookups are off by default. To opt in, copy the commented `[greynoise]`
+section from `config.example.toml` into `config.toml`, replace the API key and set
+`enabled = true`. Only public source IPs from firewall findings are sent to
+[GreyNoise's Community API](https://docs.greynoise.io/docs/community-api);
+no other alert data is sent. Its labels appear as outside lookup context in the
+Markdown and JSON evidence. They never change a severity or hide a finding.
+
+Answers are cached under `data/` for 24 hours by default. `max_lookups` caps network
+lookups per run (default 10); cache hits do not count. GreyNoise sets the free
+tier's limits and these can change: check its current limits before enabling it.
+Errors or rate limits stop further lookups for that run while reporting continues.
+Report-only runs do not perform lookups.
+
+---
+
 ## Baseline Memory
 
 Ravensight tracks a baseline of findings and recommendations from previous runs.
@@ -692,7 +708,8 @@ Feature status and full design notes are tracked in one place:
 
 Ravensight is designed to run against a dedicated local llama.cpp inference node.
 All LLM calls are made over the local LAN via the OpenAI-compatible REST API.
-No data is sent to any cloud service.
+Optional GreyNoise context sends public firewall source IPs outside the network
+only when enabled; see [GreyNoise context](#greynoise-context).
 
 See [`docs/yubaba-server-reference.md`](docs/yubaba-server-reference.md) for
 the full server specification (gitignored — contains local network details).

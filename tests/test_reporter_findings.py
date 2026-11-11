@@ -417,6 +417,37 @@ def test_evidence_sub_bullet_renders(tmp_path: Path) -> None:
     assert evidence_label_idx < lines.index("  - **How to deal with it**")
 
 
+def test_greynoise_line_between_evidence_and_notes(tmp_path: Path) -> None:
+    """Outside lookup context has its own uncapped line before the finding notes."""
+    entries = [f"198.51.100.{i}: malicious, " + "x" * 95 for i in range(1, 6)]
+    finding = _cluster(
+        evidence={"firewall": {"sources": ["198.51.100.1"], "greynoise": entries}},
+        notes=["Check the firewall policy."],
+    )
+    lines = reporter._format_finding(finding)
+    evidence_idx = next(i for i, line in enumerate(lines) if line.startswith("    - Evidence:"))
+    outside_line = "    - GreyNoise (outside lookup): " + "; ".join(entries)
+    assert len(outside_line) > 400
+    assert lines[evidence_idx + 1] == outside_line
+    assert lines[evidence_idx + 2] == "    - Note: Check the firewall policy."
+    assert lines.index("  - **The evidence**") < evidence_idx
+    assert evidence_idx + 2 < lines.index("  - **How to deal with it**")
+    path = _make_reporter(tmp_path).generate({"summary": "s", "findings": [finding]})
+    assert outside_line in Path(path).read_text(encoding="utf-8")
+    data = json.loads(Path(path).with_suffix(".json").read_text(encoding="utf-8"))
+    assert data["findings"][0]["evidence"]["firewall"]["greynoise"] == entries
+
+
+@pytest.mark.parametrize("value", [None, [], "invalid", [1], ["valid", None]])
+def test_greynoise_line_absent_without_nonempty_string_list(value: Any) -> None:
+    """Missing, empty or malformed outside context adds no GreyNoise report line."""
+    firewall = {"sources": ["198.51.100.1"]}
+    original = reporter._format_finding(_cluster(evidence={"firewall": firewall.copy()}))
+    if value is not None:
+        firewall["greynoise"] = value
+    assert reporter._format_finding(_cluster(evidence={"firewall": firewall})) == original
+
+
 def test_evidence_sub_bullet_before_cves(tmp_path: Path) -> None:
     """Vulnerability evidence and CVEs sit in part two before the recommendation."""
     finding = _cluster(
