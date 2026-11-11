@@ -65,9 +65,10 @@ def _seed_cache(config: dict[str, Any], entries: dict[str, Any]) -> Path:
 
 @pytest.mark.parametrize("table", [None, {}, {"enabled": False}])
 def test_disabled_does_not_touch_http_or_cache(
-    table: dict[str, Any] | None, http_get: Mock
+    table: dict[str, Any] | None, http_get: Mock, caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Missing and disabled tables return before any cache or network operation."""
+    caplog.set_level(logging.INFO, logger=greynoise.__name__)
     finding = _finding(_IP)
     with patch.object(greynoise, "_read_cache") as read_cache, patch.object(
         greynoise, "_write_cache"
@@ -77,6 +78,7 @@ def test_disabled_does_not_touch_http_or_cache(
     read_cache.assert_not_called()
     write_cache.assert_not_called()
     assert _entries(finding) == []
+    assert caplog.records == []
 
 
 @pytest.mark.parametrize("enabled", ["false", "true", 1, 0, None, [], {}])
@@ -85,6 +87,7 @@ def test_enabled_requires_true_exactly(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Truthy strings and integers never opt the operator into an outside lookup."""
+    caplog.set_level(logging.INFO, logger=greynoise.__name__)
     config["enabled"] = enabled
     greynoise.enrich_findings([_finding(_IP)], config)
     http_get.assert_not_called()
@@ -110,6 +113,7 @@ def test_invalid_options_warn_with_key_only(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Invalid options stop enrichment and name only the offending config key."""
+    caplog.set_level(logging.INFO, logger=greynoise.__name__)
     config[key] = value
     greynoise.enrich_findings([_finding(_IP)], config)
     http_get.assert_not_called()
@@ -144,6 +148,137 @@ def test_only_projected_external_firewall_sources(
     ]
     assert _entries(finding) == [f"{_IP}: malicious", "2001:db8::1: malicious"]
     assert finding["severity"] == "High"
+
+
+@pytest.mark.parametrize("fallback", [_SECOND_IP, None, 123, {}])
+def test_external_sources_preferred_without_valid_shown_sources(
+    fallback: Any, config: dict[str, Any], http_get: Mock,
+) -> None:
+    """The external list is usable even if shown sources are missing or malformed."""
+    finding = _finding(
+        external_sources=[_SECOND_IP, "10.0.0.1", _IP, _SECOND_IP, "invalid", None],
+    )
+    firewall = finding["evidence"]["firewall"]
+    if fallback is None:
+        firewall.pop("sources")
+    else:
+        firewall["sources"] = fallback
+    http_get.side_effect = None
+    http_get.return_value = _response(404)
+    greynoise.enrich_findings([finding], config)
+    assert [call.args[0] for call in http_get.call_args_list] == [
+        greynoise._ENDPOINT + _SECOND_IP, greynoise._ENDPOINT + _IP,
+    ]
+    assert _entries(finding) == [f"{_SECOND_IP}: not observed", f"{_IP}: not observed"]
+
+
+def test_external_sources_preferred_over_shown_source_list(
+    config: dict[str, Any], http_get: Mock,
+) -> None:
+    """Shown public sources are ignored when the separate external list exists."""
+    finding = _finding(_THIRD_IP, external_sources=[_SECOND_IP, _IP])
+    finding["evidence"]["per_host"] = {
+        "router": {"firewall": {"external_sources": [_THIRD_IP]}},
+    }
+    http_get.side_effect = None
+    http_get.return_value = _response(404)
+    greynoise.enrich_findings([finding], config)
+    assert [call.args[0] for call in http_get.call_args_list] == [
+        greynoise._ENDPOINT + _SECOND_IP, greynoise._ENDPOINT + _IP,
+    ]
+    assert _entries(finding) == [f"{_SECOND_IP}: not observed", f"{_IP}: not observed"]
+
+
+@pytest.mark.parametrize("external", [None, _SECOND_IP, {}, 123])
+def test_malformed_external_sources_fall_back_to_shown_sources(
+    external: Any, config: dict[str, Any], http_get: Mock,
+) -> None:
+    """A non-list external value preserves the legacy source selection."""
+    finding = _finding(_IP, external_sources=external)
+    http_get.side_effect = None
+    http_get.return_value = _response(404)
+    greynoise.enrich_findings([finding], config)
+    http_get.assert_called_once()
+    assert http_get.call_args.args[0] == greynoise._ENDPOINT + _IP
+    assert _entries(finding) == [f"{_IP}: not observed"]
+
+
+@pytest.mark.parametrize(
+    "findings",
+    [
+        [],
+        [{"evidence": {"generic": {"srcips": [_IP]}}}],
+        [{"evidence": {"per_host": {"fw": {"firewall": {"external_sources": [_IP]}}}}}],
+        [_finding("10.0.0.1", "fc00::1")],
+        [_finding(_IP, external_sources=[])],
+    ],
+)
+def test_quiet_enabled_run_logs_zero_counts(
+    findings: list[Any], config: dict[str, Any], http_get: Mock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Enabled runs log once even without firewall evidence or public sources."""
+    with caplog.at_level(logging.INFO, logger=greynoise.__name__):
+        greynoise.enrich_findings(findings, config)
+    http_get.assert_not_called()
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.INFO
+    assert caplog.records[0].message == (
+        "GreyNoise: 0 public source(s) considered (up to 10 per finding), "
+        "0 looked up, 0 from cache"
+    )
+
+
+@pytest.mark.parametrize("cap", [0, 1, 10])
+@pytest.mark.parametrize("status", [404, 400, 429])
+def test_run_log_counts_distinct_sources_lookups_and_cache_hits(
+    cap: int, status: int, config: dict[str, Any], http_get: Mock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Counts include capped and stopped sources while shared cache hits count once."""
+    config["max_lookups"] = cap
+    _seed_cache(config, {_IP: {"answer": "", "timestamp": _NOW}})
+    first = _finding("10.0.0.1", _IP, _SECOND_IP, _IP, _THIRD_IP)
+    second = _finding(_THIRD_IP, _SECOND_IP, _IP)
+    http_get.side_effect = None
+    http_get.return_value = _response(status)
+    with caplog.at_level(logging.INFO, logger=greynoise.__name__), patch.object(
+        greynoise.time, "time", return_value=_NOW,
+    ):
+        greynoise.enrich_findings([first, second], config)
+    lookups = min(cap, 1 if status == 429 else 2)
+    assert http_get.call_count == lookups
+    info = [record for record in caplog.records if record.levelno == logging.INFO]
+    assert len(info) == 1
+    assert info[0].message == (
+        "GreyNoise: 3 public source(s) considered (up to 10 per finding), "
+        f"{lookups} looked up, 1 from cache"
+    )
+    for record in caplog.records:
+        assert all(ip not in record.getMessage() for ip in (_IP, _SECOND_IP, _THIRD_IP, "10.0.0.1"))
+        assert _KEY not in record.getMessage()
+
+
+def test_each_enabled_run_logs_its_own_counts(
+    config: dict[str, Any], http_get: Mock, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A rerun reports cached answers rather than counting shared IPs as new lookups."""
+    http_get.side_effect = None
+    http_get.return_value = _response(404)
+    with caplog.at_level(logging.INFO, logger=greynoise.__name__):
+        greynoise.enrich_findings([_finding(_IP, _SECOND_IP)], config)
+        greynoise.enrich_findings([_finding(_SECOND_IP, _IP, _IP)], config)
+    assert http_get.call_count == 2
+    assert [record.message for record in caplog.records] == [
+        (
+            "GreyNoise: 2 public source(s) considered (up to 10 per finding), "
+            "2 looked up, 0 from cache"
+        ),
+        (
+            "GreyNoise: 2 public source(s) considered (up to 10 per finding), "
+            "0 looked up, 2 from cache"
+        ),
+    ]
 
 
 def test_deduplication_and_source_order(config: dict[str, Any], http_get: Mock) -> None:

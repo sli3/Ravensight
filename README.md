@@ -590,11 +590,19 @@ section from `config.example.toml` into `config.toml`, replace the API key and s
 no other alert data is sent. Its labels appear as outside lookup context in the
 Markdown and JSON evidence. They never change a severity or hide a finding.
 
+Public source IPs are picked from all of a firewall finding's sources, up to 10
+per finding, independently of the five sources shown in the evidence text. This
+list is kept as `external_sources` in the JSON report's firewall evidence, and
+the viewer shows it as an extra evidence row.
+
 Answers are cached under `data/` for 24 hours by default. `max_lookups` caps network
 lookups per run (default 10); cache hits do not count. GreyNoise sets the free
 tier's limits and these can change: check its current limits before enabling it.
 Errors or rate limits stop further lookups for that run while reporting continues.
 Report-only runs do not perform lookups.
+
+Each enabled run logs one count line: public sources considered, network lookups
+made and sources answered from cache. This line contains no addresses.
 
 ---
 

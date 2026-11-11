@@ -717,6 +717,84 @@ def test_firewall_sources_capped_but_count_kept() -> None:
     assert "(6 distinct: 6 ipv4)" in rendered
 
 
+def _firewall_alert(*sources: str, agent: str = "host-1") -> dict[str, Any]:
+    """Build firewall input with source IPs in their observed order."""
+    lines = "\n".join(
+        "Sep 30 10:00:00 fw.example.net filterlog[1]: "
+        "1,,,abc,em0,match,block,in,4,0x0,,64,12345,0,none,6,tcp,"
+        f"60,{ip},198.51.100.1,1234,80,0"
+        for ip in sources
+    )
+    return _alert(
+        agent=agent, predecoder={"program_name": "filterlog"}, full_log=lines,
+    )
+
+
+def test_firewall_external_sources_after_five_private_sources() -> None:
+    """External sources beyond the five shown are retained in first-seen order."""
+    private = [f"10.0.0.{i}" for i in range(5, 0, -1)]
+    public = ["203.0.113.2", "192.0.2.3", "198.51.100.4"]
+    cluster = _only_cluster([_firewall_alert(*private, *public)])
+    fw = cluster["evidence"]["firewall"]
+    assert fw["sources"] == sorted(private)
+    assert fw["external_sources"] == public
+    assert fw["sources_total"] == 8
+
+
+def test_firewall_external_sources_capped_without_overflow_marker() -> None:
+    """Ten distinct external sources are retained without adding overflow text."""
+    public = [f"192.0.2.{i}" for i in range(12, 0, -1)]
+    cluster = _only_cluster([
+        _firewall_alert(public[0], public[0], "10.0.0.1", *public[1:]),
+    ])
+    fw = cluster["evidence"]["firewall"]
+    assert fw["external_sources"] == public[:10]
+    assert fw["sources_total"] == 13
+    assert "+" not in render_evidence(cluster["evidence"])
+
+
+def test_firewall_external_sources_absent_without_public_sources() -> None:
+    """Private, invalid and empty sources never populate the external list."""
+    cluster = _only_cluster([_firewall_alert(
+        "10.0.0.1", "172.16.0.1", "192.168.1.1", "127.0.0.1",
+        "169.254.1.1", "invalid", "",
+    )])
+    assert "external_sources" not in cluster["evidence"]["firewall"]
+
+
+def test_firewall_external_sources_per_host_projection() -> None:
+    """Each host retains its external sources as well as the cluster projection."""
+    cluster = _only_cluster([
+        _firewall_alert("203.0.113.2", "10.0.0.1", agent="fw-1"),
+        _firewall_alert("192.0.2.3", agent="fw-2"),
+    ])
+    evidence = cluster["evidence"]
+    assert evidence["firewall"]["external_sources"] == ["203.0.113.2", "192.0.2.3"]
+    assert evidence["per_host"]["fw-1"]["firewall"]["external_sources"] == ["203.0.113.2"]
+    assert evidence["per_host"]["fw-2"]["firewall"]["external_sources"] == ["192.0.2.3"]
+
+
+def test_firewall_external_sources_do_not_change_rendered_evidence() -> None:
+    """Both label styles ignore the extra list at cluster and per-host levels."""
+    private = [f"10.0.0.{i}" for i in range(1, 6)]
+    public = [f"192.0.2.{i}" for i in range(1, 13)]
+    evidence = _only_cluster([
+        _firewall_alert(*private, *public, agent="fw-1"),
+        _firewall_alert(*private, *reversed(public), agent="fw-2"),
+    ])["evidence"]
+    original = {
+        plain: render_evidence(evidence, plain_labels=plain)
+        for plain in (False, True)
+    }
+    evidence["firewall"].pop("external_sources")
+    for host_evidence in evidence["per_host"].values():
+        host_evidence["firewall"].pop("external_sources")
+    for plain in (False, True):
+        assert render_evidence(evidence, plain_labels=plain) == original[plain]
+        assert "external_sources" not in original[plain]
+        assert all(ip not in original[plain] for ip in public)
+
+
 def test_firewall_mixed_ipv4_ipv6_suffix() -> None:
     """Mixed-version sources render the per-version breakdown, ipv4 first."""
     lines = []

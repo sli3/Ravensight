@@ -23,6 +23,7 @@ MAX_EVIDENCE_VALUE_CHARS = 100
 MAX_EVIDENCE_LINE_CHARS = 400
 MAX_EVIDENCE_HOST_CHARS = 120
 
+_EXTERNAL_SOURCES_CAP = 10
 _ELLIPSIS = "…"
 _CONTENT_ATTRIBUTES = frozenset({"md5", "sha1", "sha256", "size"})
 _EXCLUDED_SEVERITIES = frozenset({"", "-"})
@@ -227,6 +228,7 @@ def _empty_shape_acc(shape: str) -> dict[str, Any]:
             "ipversions": [],
             "protocols": [],
             "sources": [],
+            "external_sources": [],
             "destinations": [],
             "dstports": [],
             "src_scopes": set(),
@@ -534,6 +536,13 @@ def _accumulate_firewall(acc: dict[str, Any], alert: dict[str, Any]) -> None:
             acc["protocols"], protoname, dropped=acc["dropped"], field="protocols"
         )
         src_scope = _classify_ip_scope(src)
+        if (
+            src
+            and src_scope == "external"
+            and src not in acc["external_sources"]
+            and len(acc["external_sources"]) < _EXTERNAL_SOURCES_CAP
+        ):
+            acc["external_sources"].append(src)
         if src_scope:
             acc["src_scopes"].add(src_scope)
         dst_scope = _classify_ip_scope(dst)
@@ -719,6 +728,8 @@ def _project_firewall(acc: dict[str, Any]) -> dict[str, Any]:
             out[field] = sorted(acc[field])
     if acc["sources"]:
         out["sources"] = sorted(acc["sources"])
+    if acc["external_sources"]:
+        out["external_sources"] = list(acc["external_sources"])
     if acc["sources_total"]:
         out["sources_total"] = acc["sources_total"]
         if acc["sources_total"] > 1:

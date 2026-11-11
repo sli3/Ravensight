@@ -138,9 +138,17 @@ def enrich_findings(findings: list[Any], config: dict[str, Any] | None) -> None:
     for finding in findings:
         evidence = finding.get("evidence") if isinstance(finding, dict) else None
         firewall = evidence.get("firewall") if isinstance(evidence, dict) else None
-        if isinstance(firewall, dict) and isinstance(firewall.get("sources"), list):
-            firewalls.append(firewall)
+        if isinstance(firewall, dict):
+            sources = firewall.get("external_sources")
+            if not isinstance(sources, list):
+                sources = firewall.get("sources")
+            if isinstance(sources, list):
+                firewalls.append((firewall, sources))
     if not firewalls:
+        logger.info(
+            "GreyNoise: %d public source(s) considered (up to 10 per finding), "
+            "%d looked up, %d from cache", 0, 0, 0,
+        )
         return
 
     path = Path(options["cache_path"])
@@ -148,17 +156,19 @@ def enrich_findings(findings: list[Any], config: dict[str, Any] | None) -> None:
     cache = _read_cache(path, now)
     answers: dict[str, str | None] = {}
     lookups = 0
+    cache_hits = 0
     stopped = False
     warned_invalid_ip = False
     dirty = False
-    for firewall in firewalls:
+    for firewall, sources in firewalls:
         entries = []
-        for ip in firewall["sources"]:
+        for ip in sources:
             if not isinstance(ip, str) or _classify_ip_scope(ip) != "external":
                 continue
             if ip not in answers:
                 if ip in cache:
                     answers[ip] = cache[ip]["answer"]
+                    cache_hits += 1
                 elif stopped or lookups >= options["max_lookups"]:
                     answers[ip] = None
                 else:
@@ -180,3 +190,7 @@ def enrich_findings(findings: list[Any], config: dict[str, Any] | None) -> None:
             firewall["greynoise"] = entries
     if dirty:
         _write_cache(path, cache)
+    logger.info(
+        "GreyNoise: %d public source(s) considered (up to 10 per finding), "
+        "%d looked up, %d from cache", len(answers), lookups, cache_hits,
+    )
