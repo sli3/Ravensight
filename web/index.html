@@ -514,7 +514,7 @@ a { color: var(--link); }
 
 /* Pointer map */
 .map-scroll { overflow-x: auto; }
-.map { border-collapse: collapse; table-layout: fixed; width: 100%; }
+.map { border-collapse: collapse; table-layout: auto; width: auto; }
 .map-caption {
   position: absolute;
   width: 1px;
@@ -525,13 +525,13 @@ a { color: var(--link); }
 }
 .map th, .map td { border-bottom: 1px solid var(--grid); padding: 0; text-align: center; }
 .map thead th { border-bottom-color: var(--baseline); }
-.map th.map-row { text-align: left; padding: 8px 12px 8px 0; font-weight: 400; width: 232px; }
-.map-name { display: block; font-size: 14px; font-weight: 500; }
-.map-kind { display: block; font-size: 12px; color: var(--text-secondary); }
+.map th.map-row { text-align: left; padding: 4px 12px 4px 0; font-weight: 400; width: auto; white-space: nowrap; }
+.map-name { display: inline; font-size: 14px; font-weight: 500; }
+.map-kind { display: inline; font-size: 12px; color: var(--text-secondary); }
 .map-head, .map-cell {
-  width: 100%;
+  width: 56px;
   min-width: 56px;
-  min-height: 44px;
+  min-height: 32px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -544,9 +544,9 @@ a { color: var(--link); }
 .map-head[aria-pressed="true"] { font-weight: 700; }
 .map-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--series-1); display: block; }
 .table-view { font-size: 14px; color: var(--text-secondary); }
-.table-view summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
-.table-view summary::before { content: "\25B8"; display: inline-block; margin-right: 8px; }
-.table-view[open] summary::before { transform: rotate(90deg); }
+.table-view summary, .pointer-map-details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.table-view summary::before, .pointer-map-details > summary::before { content: "\25B8"; display: inline-block; margin-right: 8px; }
+.table-view[open] summary::before, .pointer-map-details[open] > summary::before { transform: rotate(90deg); }
 .tv-row { display: flex; flex-wrap: wrap; gap: 2px 16px; border-bottom: 1px solid var(--grid); padding: 6px 0; }
 .tv-name { flex: 0 0 232px; font-weight: 600; color: var(--text-primary); }
 .tv-text { flex: 1 1 240px; overflow-wrap: anywhere; }
@@ -655,6 +655,10 @@ a { color: var(--link); }
 .tr-sw.tr-sw-d1 { border-style: dashed; }
 .tr-sw.tr-sw-d2 { border-style: dotted; }
 .tr-flag { flex: none; margin-left: 8px;font-size: 12px; border: 1px solid var(--muted); border-radius: 4px; padding: 0 6px; line-height: 18px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
 
 @media print {
   :root {
@@ -2392,7 +2396,7 @@ function mapDomainRow(domain, entries, hitsBy) {
   const row = el("tr");
   const head = add(el("th", "", "map-row"), [
     el("span", domain.name, "map-name"),
-    el("span", domain.kind, "map-kind")
+    el("span", " · " + domain.kind, "map-kind")
   ]);
   head.setAttribute("scope", "row");
   row.appendChild(head);
@@ -2447,6 +2451,20 @@ function buildPointerMap(model) {
     return box;
   }
   const hitsBy = entries.map(function (entry) { return domainHits(entry.f); });
+  const anyDot = ASD_DOMAINS.some(function (d) {
+    return hitsBy.some(function (m) { return m.has(d.name); });
+  });
+  const summary = [];
+  entries.forEach(function (entry, i) {
+    const domains = ASD_DOMAINS.filter(function (d) { return hitsBy[i].has(d.name); })
+      .map(function (d) { return d.name; });
+    if (domains.length > 0) {
+      summary.push(idLabel(entry.f) + PAIR_ARROW + domains.join(", "));
+    }
+  });
+  box.appendChild(el("p", anyDot ? summary.join(" · ") : "No finding has a pointer in these domains.", "note"));
+  const details = el("details", "", "pointer-map-details");
+  details.appendChild(el("summary", "Show the pointer map"));
   const table = el("table", "", "map");
   table.appendChild(el("caption", "Pointer map: ASD domains by finding", "map-caption"));
   table.appendChild(add(el("thead"), [mapHeaderRow(entries)]));
@@ -2455,15 +2473,8 @@ function buildPointerMap(model) {
     tbody.appendChild(mapDomainRow(domain, entries, hitsBy));
   }
   table.appendChild(tbody);
-  table.style.minWidth = String(232 + entries.length * 56) + "px";
-  add(box, [add(el("div", "", "map-scroll"), [table])]);
-  const anyDot = ASD_DOMAINS.some(function (d) {
-    return hitsBy.some(function (m) { return m.has(d.name); });
-  });
-  if (!anyDot) {
-    box.appendChild(el("p", "No finding has a pointer in these domains.", "note"));
-  }
-  box.appendChild(buildTableView(entries, hitsBy));
+  add(details, [add(el("div", "", "map-scroll"), [table]), buildTableView(entries, hitsBy)]);
+  box.appendChild(details);
   return box;
 }
 

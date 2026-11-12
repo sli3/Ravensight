@@ -724,6 +724,61 @@ def test_viewer_specific_terms_keep_the_agreed_meanings() -> None:
     )
 
 
+def test_pointer_map_and_table_view_start_inside_closed_details() -> None:
+    """The map and its Table view share a section opened only for printing."""
+    text = _text()
+    body = _function_body("buildPointerMap", text)
+    assert 'const details = el("details", "", "pointer-map-details");' in body
+    assert 'details.appendChild(el("summary", "Show the pointer map"));' in body
+    assert (
+        'add(details, [add(el("div", "", "map-scroll"), [table]), '
+        'buildTableView(entries, hitsBy)]);'
+    ) in body
+    assert "box.appendChild(details);" in body
+    empty_at = body.index('"This report has no cluster findings to map."')
+    assert empty_at < body.index("return box;") < body.index("const details =")
+    _assert_details_open_only_for_print(text)
+
+
+def test_pointer_map_summary_names_only_domains_with_hits_in_fixed_order() -> None:
+    """The visible text summary lists pointed-at domains and one empty fallback."""
+    body = _function_body("buildPointerMap", _text())
+    assert "entries.map(function (entry) { return domainHits(entry.f); })" in body
+    assert "ASD_DOMAINS.filter(function (d) { return hitsBy[i].has(d.name); })" in body
+    assert '.map(function (d) { return d.name; })' in body
+    assert 'if (domains.length > 0) {' in body
+    assert 'summary.push(idLabel(entry.f) + PAIR_ARROW + domains.join(", "));' in body
+    assert (
+        'box.appendChild(el("p", anyDot ? summary.join(" · ") : '
+        '"No finding has a pointer in these domains.", "note"));'
+    ) in body
+    assert body.count("No finding has a pointer in these domains.") == 1
+    assert body.index('summary.join(" · ")') < body.index('el("details"')
+
+
+def test_pointer_map_heading_and_explanation_stay_above_details() -> None:
+    """The heading and the pointer interpretation remain visible when closed."""
+    body = _function_body("buildPointerMap", _text())
+    details_at = body.index('el("details"')
+    assert body.index('el("h3", "Pointer map")') < details_at
+    assert body.index("An empty cell is not a gap, and a dot is not a rating.") < details_at
+    assert body.index("add(box, [") < details_at
+
+
+def test_smooth_scrolling_only_applies_without_reduced_motion() -> None:
+    """Only the no-preference media query enables smooth scrolling on html."""
+    text = _text()
+    css = text[text.index("<style>") + len("<style>") : text.index("</style>")]
+    motion = re.search(
+        r"@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{"
+        r"\s*html\s*\{\s*scroll-behavior:\s*smooth;\s*\}\s*\}",
+        css,
+    )
+    assert motion is not None
+    assert "scroll-behavior" not in css[: motion.start()] + css[motion.end() :]
+    assert motion.end() < css.index("@media print")
+
+
 def test_terms_use_a_closed_details_element_and_definition_list() -> None:
     """The terms use text helpers and a details element opened only for printing."""
     text = _text()
