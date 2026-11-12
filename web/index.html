@@ -224,9 +224,26 @@ a { color: var(--link); }
   overflow-wrap: anywhere;
 }
 .panel > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.panel.panel-essentials { padding: 28px; gap: 24px; }
-.panel.panel-essentials h2 { font-size: 20px; font-weight: 700; }
-.panel.panel-essentials > div { gap: 24px; }
+.asd-block {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-1);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.panel .asd-block > h3 { font-size: 18px; }
+.asd-block > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+#essentials { padding: 28px; gap: 24px; }
+#essentials > h3 { font-size: 20px; font-weight: 700; }
+#essentials > div { gap: 24px; }
+.panel.panel-asd > .asd-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (min-width: 900px) {
+  .panel.panel-asd > .asd-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .asd-grid > .asd-block:only-child { grid-column: 1 / -1; }
+}
 .panel.panel-overview { background: transparent; border: 0; padding: 0; }
 .panel.panel-overview h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .panel.panel-findings { background: transparent; border: 0; padding: 0; gap: 12px; }
@@ -673,6 +690,7 @@ a { color: var(--link); }
   .picker, .nav, .message { display: none !important; }
   .item-list { max-height: none; overflow: visible; }
   .panel { break-inside: auto; }
+  .panel.panel-asd > .asd-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 </head>
@@ -704,8 +722,7 @@ a { color: var(--link); }
     <a class="navlink" href="#overview">Overview</a>
     <a class="navlink" href="#findings">Findings</a>
     <a class="navlink" href="#trends">Trends</a>
-    <a class="navlink" href="#essentials">ASD Essentials</a>
-    <a class="navlink" href="#e8">Essential Eight</a>
+    <a class="navlink" href="#asd">ASD</a>
     <a class="navlink" href="#terms">Terms</a>
   </nav>
 
@@ -736,14 +753,18 @@ a { color: var(--link); }
       <svg id="trends-svg-ns" width="0" height="0" aria-hidden="true" focusable="false"></svg>
     </section>
 
-    <section id="essentials" aria-labelledby="essentials-h" class="panel panel-essentials" hidden>
-      <h2 id="essentials-h">ASD Essentials for enterprise IT</h2>
-      <div id="essentials-body"></div>
-    </section>
-
-    <section id="e8" aria-labelledby="e8-h" class="panel" hidden>
-      <h2 id="e8-h">Essential Eight</h2>
-      <div id="e8-body"></div>
+    <section id="asd" aria-labelledby="asd-h" class="panel panel-asd" hidden>
+      <h2 id="asd-h">ASD frameworks</h2>
+      <div class="asd-grid">
+        <section id="essentials" aria-labelledby="essentials-h" class="asd-block" hidden>
+          <h3 id="essentials-h">ASD Essentials for enterprise IT</h3>
+          <div id="essentials-body"></div>
+        </section>
+        <section id="e8" aria-labelledby="e8-h" class="asd-block asd-block-e8" hidden>
+          <h3 id="e8-h">Essential Eight</h3>
+          <div id="e8-body"></div>
+        </section>
+      </div>
     </section>
 
     <section id="terms" aria-labelledby="terms-h" class="panel" hidden>
@@ -768,7 +789,7 @@ const FLAT_AXIS_PAD_MS = 30 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const CLUSTER_TYPES = ["rule", "vulnerability", "cluster"];
 const E8_UNMAPPED = "Unmapped";
-const SECTION_IDS = ["howto", "overview", "timeline", "findings", "trends", "essentials", "e8", "terms"];
+const SECTION_IDS = ["howto", "overview", "timeline", "findings", "trends", "asd", "essentials", "e8", "terms"];
 const TERMS = [
   ["Cluster (C1, C2…)", "Alerts that share the same rule, grouped into one finding. Numbers apply to this report only."],
   ["UTC", "Coordinated Universal Time, the time zone Wazuh uses for alert times."],
@@ -2463,6 +2484,7 @@ function buildPointerMap(model) {
     }
   });
   box.appendChild(el("p", anyDot ? summary.join(" · ") : "No finding has a pointer in these domains.", "note"));
+  if (!anyDot) { return box; }
   const details = el("details", "", "pointer-map-details");
   details.appendChild(el("summary", "Show the pointer map"));
   const table = el("table", "", "map");
@@ -3026,6 +3048,7 @@ function renderReport(model) {
   renderTrends(model);
   renderEssentials(model);
   renderE8(model);
+  showSection("asd");
   renderTerms();
   showSection("nav");
 }

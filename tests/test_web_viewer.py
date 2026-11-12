@@ -576,8 +576,8 @@ def test_constant_arrays_are_valid_json(name: str) -> None:
 # (g) Sections, navigation, fixed wording and the README
 # ---------------------------------------------------------------------------
 
-SECTION_IDS = ["howto", "overview", "timeline", "findings", "trends", "essentials", "e8", "terms"]
-NAV_TARGETS = ["overview", "findings", "trends", "essentials", "e8", "terms"]
+SECTION_IDS = ["howto", "overview", "timeline", "findings", "trends", "asd", "essentials", "e8", "terms"]
+NAV_TARGETS = ["overview", "findings", "trends", "asd", "terms"]
 
 # Wording the page must carry as written (statements, empty states and labels).
 REQUIRED_PHRASES = [
@@ -623,11 +623,12 @@ REQUIRED_PHRASES = [
 
 
 def test_section_ids_exist_once_each() -> None:
-    """Each of the eight section elements is present exactly once, with its body element."""
+    """Each section is present once, with a body except for the ASD wrapper."""
     html = _html_only(_text())
     for name in SECTION_IDS:
         assert len(re.findall(rf'<section id="{name}"', html)) == 1, name
-        assert html.count(f'id="{name}-body"') == 1, name
+        if name != "asd":
+            assert html.count(f'id="{name}-body"') == 1, name
 
 
 def test_section_markup_and_reset_ids_follow_the_reading_order() -> None:
@@ -640,7 +641,7 @@ def test_section_markup_and_reset_ids_follow_the_reading_order() -> None:
 
 
 def test_nav_anchors_line_up_with_element_ids() -> None:
-    """Every nav href="#x" points at an element with id x, and all six links are there."""
+    """Every nav href="#x" points at an element with id x, and all five links are there."""
     html = _html_only(_text())
     nav = re.search(r"<nav\b.*?</nav>", html, flags=re.DOTALL)
     assert nav, "no nav element"
@@ -651,16 +652,80 @@ def test_nav_anchors_line_up_with_element_ids() -> None:
 
 
 def test_nav_order_matches_the_linked_sections_in_page_order() -> None:
-    """Navigation follows the linked sections and omits the intro and timeline."""
+    """Navigation follows linked sections and omits the intro, timeline and ASD blocks."""
     html = _html_only(_text())
     nav = re.search(r"<nav\b.*?</nav>", html, flags=re.DOTALL)
     assert nav is not None
     targets = re.findall(r'href="#([^"]+)"', nav.group(0))
     sections = re.findall(r'<section\b[^>]*\bid="([^"]+)"', html)
-    assert targets == [name for name in sections if name not in ("howto", "timeline")]
-    assert re.findall(r'<a\b[^>]*>([^<]+)</a>', nav.group(0)) == [
-        "Overview", "Findings", "Trends", "ASD Essentials", "Essential Eight", "Terms"
+    assert targets == [
+        name for name in sections if name not in ("howto", "timeline", "essentials", "e8")
     ]
+    assert re.findall(r'<a\b[^>]*>([^<]+)</a>', nav.group(0)) == [
+        "Overview", "Findings", "Trends", "ASD", "Terms"
+    ]
+
+
+def test_asd_wrapper_contains_both_blocks_in_order() -> None:
+    """The ASD wrapper contains Essentials before the separate Essential Eight block."""
+    html = _html_only(_text())
+    wrapper_start = html.index('<section id="asd"')
+    terms_start = html.index('<section id="terms"')
+    wrapper = html[wrapper_start:terms_start]
+    tags = re.findall(r"</?section\b[^>]*>", wrapper)
+    assert len(tags) == 6
+    assert 'id="asd"' in tags[0]
+    assert 'id="essentials"' in tags[1]
+    assert tags[2] == "</section>"
+    assert 'id="e8"' in tags[3]
+    assert tags[4:] == ["</section>", "</section>"]
+    assert '<h2 id="asd-h">ASD frameworks</h2>' in wrapper
+    assert 'id="asd-body"' not in html
+
+
+def test_asd_grid_uses_wide_columns_and_stacks_for_print() -> None:
+    """ASD blocks use two thirds and one third above 900px and stack for print."""
+    css = _text().split("<style>", 1)[1].split("</style>", 1)[0]
+    wide = re.search(r"@media \(min-width: 900px\) \{(.*?)\n\}", css, re.DOTALL)
+    assert wide is not None
+    selector = r"\.panel\.panel-asd > \.asd-grid \{([^{}]*)\}"
+    wide_grid = re.search(selector, wide.group(1))
+    assert wide_grid is not None
+    assert "grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);" in wide_grid.group(1)
+    base_grid = re.search(selector, css[:wide.start()])
+    assert base_grid is not None
+    assert "display: grid;" in base_grid.group(1)
+    assert "grid-template-columns: minmax(0, 1fr);" in base_grid.group(1)
+    assert "align-items: start;" in base_grid.group(1)
+    print_start = css.index("@media print")
+    assert print_start > wide.end()
+    print_grid = re.search(selector, css[print_start:])
+    assert print_grid is not None
+    assert "grid-template-columns: minmax(0, 1fr);" in print_grid.group(1)
+
+
+def test_asd_navigation_has_one_combined_link() -> None:
+    """The nav links once to ASD and never directly to either inner block."""
+    nav = re.search(r"<nav\b.*?</nav>", _html_only(_text()), re.DOTALL)
+    assert nav is not None
+    assert nav.group(0).count('href="#asd"') == 1
+    assert 'href="#essentials"' not in nav.group(0)
+    assert 'href="#e8"' not in nav.group(0)
+
+
+def test_e8_keeps_its_own_render_function_and_block_class() -> None:
+    """Essential Eight retains its own render function and removable block class."""
+    text = _text()
+    assert "function renderE8(" in text
+    assert re.search(r'<section id="e8"[^>]*class="asd-block asd-block-e8"', text)
+
+
+def test_lone_asd_block_spans_the_grid() -> None:
+    """A remaining ASD block fills both columns when its sibling is removed."""
+    assert re.search(
+        r"\.asd-grid > \.asd-block:only-child\s*\{\s*grid-column: 1 / -1;\s*\}",
+        _text(),
+    )
 
 
 def _function_body(name: str, text: str) -> str:
@@ -738,6 +803,15 @@ def test_pointer_map_and_table_view_start_inside_closed_details() -> None:
     empty_at = body.index('"This report has no cluster findings to map."')
     assert empty_at < body.index("return box;") < body.index("const details =")
     _assert_details_open_only_for_print(text)
+
+
+def test_pointer_map_without_pointers_returns_before_building_details() -> None:
+    """A map with no pointers keeps its note and omits the toggle and grid."""
+    body = _function_body("buildPointerMap", _text())
+    summary_at = body.index('box.appendChild(el("p", anyDot ? summary.join(" · ")')
+    guard = re.search(r"if \(!anyDot\)\s*\{\s*return box;\s*\}", body)
+    assert guard is not None
+    assert summary_at < guard.start() < guard.end() < body.index('el("details"')
 
 
 def test_pointer_map_summary_names_only_domains_with_hits_in_fixed_order() -> None:
@@ -968,10 +1042,14 @@ def test_every_section_is_filled_by_a_render_function() -> None:
         "renderHowTo", "renderOverview", "renderTimeline", "renderFindings",
         "renderTrends", "renderEssentials", "renderE8", "renderTerms"
     ]
-    for name, function in zip(SECTION_IDS, functions, strict=True):
+    body_sections = [name for name in SECTION_IDS if name != "asd"]
+    for name, function in zip(body_sections, functions, strict=True):
         body = _function_body(function, text)
         assert f'getElementById("{name}-body")' in body, f"no render for {name}"
         assert f'showSection("{name}")' in body, f"{name} is never shown"
+    report_body = _function_body("renderReport", text)
+    assert report_body.index("renderE8(model)") < report_body.index('showSection("asd")')
+    assert report_body.index('showSection("asd")') < report_body.index("renderTerms()")
 
 
 def test_readme_describes_the_viewer() -> None:
