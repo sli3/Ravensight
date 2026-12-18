@@ -46,6 +46,7 @@
 | Docker Options Without the Python Command | ✅ Complete | Archive §33 |
 | ChromaDB Version Check for 1.x Servers | ✅ Complete | Archive §34 |
 | Start ChromaDB with the Ravensight Run | ✅ Complete | Archive §35 |
+| ASD Frameworks in One Section | ✅ Complete | Archive §36 |
 
 ## Open Items
 
@@ -122,6 +123,16 @@ Rules (agreed with Prin):
   - a finding whose last time is before its first time shows two dots, no range bar and a
     note saying so
   - the timeline label column is narrower when the panel is 480px or less
+- Pointer map (Prin, 12 Nov 2026), a departure from artboard E: each domain's name and its
+  type (capability or technical) share one line, rows are shorter, and the finding columns
+  have a fixed narrow width instead of stretching across the page. All 8 domains stay as
+  rows, and the Table view stays. The map sits in a section that starts closed, with a
+  one-line text summary above it naming the domains each finding is pointed at (for example
+  "C1 → Boundary services, Critical processes and services"), or saying that no finding has
+  a pointer. The summary never calls a domain without a pointer a gap and adds no rating
+- Smooth scrolling (Prin, 12 Nov 2026): every in-page jump (a link or click that moves to
+  another part of the page) eases to its target instead of jumping. With
+  `prefers-reduced-motion: reduce` it jumps as before
 
 Built: Session 1, JSON schema version 3 (commit `2af63af`). Session 2, the viewer (commits
 `acce411` and `5a1d60a`), with later style commits and the departures above.
@@ -213,6 +224,7 @@ Out of scope for the whole section:
 
 1. Section 23 Session 3 and section 24 Session 4 together (one real-report check of the
    final layout)
+2. Section 36 Session 1
 
 ---
 

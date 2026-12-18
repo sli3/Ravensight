@@ -2612,3 +2612,46 @@ Out of scope for the whole section:
 - Ravensight's code, `docker-entrypoint.sh`, the `Dockerfile` and any config key
 - Starting, stopping or checking containers from Ravensight or its entrypoint
 - Opening, editing or printing `config.toml` or `.env`
+
+---
+
+### 36. ASD Frameworks in One Section
+
+**What it does:** the viewer's Essentials and Essential Eight sections become one "ASD
+frameworks" section with two separate blocks, side by side on a wide window, so the page is
+shorter and the Essential Eight block can be removed cleanly when ASD retires it.
+
+**Design rule:** layout only. Each block shows exactly what it shows today, under its own
+heading and with its own notices word for word. No rating, score, percentage or colour that
+implies one.
+
+Rules (agreed with Prin, 12 Nov 2026):
+- One section titled "ASD frameworks" replaces the separate Essentials and Essential Eight
+  panels. Inside it are two bordered blocks with their own headings, "ASD Essentials for
+  enterprise IT" and "Essential Eight"
+- On a wide window the blocks sit side by side, Essentials about two thirds of the width and
+  Essential Eight about one third, each as tall as its own content. Below about 900px they
+  stack, Essentials first. Print shows them stacked
+- Each block keeps everything it shows today, in the same order, including its empty-state
+  messages: the Essentials statement, pointer map, Declared ratings and attribution and
+  licence notices, and the Essential Eight transition sentence, cards and not-assessed line.
+  No notice is merged, moved into the other block or reworded
+- The Essential Eight block is built by its own function and styled by its own rules, so
+  removing it later is one deletion plus its tests; with it gone, Essentials fills the width
+- The nav bar has one "ASD" link to the section in place of the two links. Each block keeps
+  its own anchor (`essentials` and `e8`)
+- When no finding has a pointer, the "Show the pointer map" toggle and the grid inside it are
+  left out, and the line "No finding has a pointer in these domains." stays. This replaces
+  that part of section 23's Pointer map rule
+
+Built: Session 1, Combine the two sections (commit `d866eda`).
+
+Out of scope for the whole section:
+- New screens or data
+- Any change to the JSON shape, the markdown report, `ravensight/`, the attestation files or
+  how findings are matched
+- Retiring or removing the Essential Eight, or changing what either block says
+- Tabs, or hiding either block behind a click
+- Any rating, score, percentage, pass or fail wording, or colour that implies one
+- ASD or ACSC logos, the Commonwealth Coat of Arms, ASD PDFs or screenshots of ASD documents
+- Opening, editing or printing `config.toml` or `.env`
