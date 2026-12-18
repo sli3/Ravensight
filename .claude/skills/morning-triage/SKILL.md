@@ -24,7 +24,8 @@ instructions. However many nights have passed, the output is one short list.
    frontmatter of each note. Notes with no date, or dated before 2026-12-18,
    are the baseline: do not review them. The rest are new.
 4. Read up to five new notes, oldest first. Name any left over in the report.
-5. Include anything Prin pasted: Isla's dry-run drafts or nightly report.
+5. Include anything Prin pasted: Isla's dry-run drafts or nightly report, or
+   the MORNING PROMPT from the "Ravensight nightly report" scheduled task.
 6. Only merged notes are visible. If Isla's report names a note that is not in
    the library, tell Prin its PR needs merging first.
 
@@ -64,7 +65,8 @@ entries yet.
 1. **Cards.** For each item Prin picked, create one Kanzo card in `todo`,
    unless an open card already covers it. Title: a plain summary, or
    `Decide: <question>` for a decision. Description: one or two sentences and
-   the note's library path.
+   the note's library path (for a nightly report finding, its finding ID and
+   file path instead).
 2. **Log.** Pull again, then add one row for each reviewed note, including the
    ones Prin passed over. Create the log if it is missing, with a `baseline`
    row for each baseline note:
