@@ -20,6 +20,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -46,6 +47,9 @@ ALLOWED_MODEL_OVERRIDES = {
 ROADMAP = "docs/RAVENSIGHT_ROADMAP.md"
 ARCHIVE = "docs/roadmap-archive.md"
 MEMO_DIR = ".session-memos/"
+# Prin's agentic library repo (outside this repo): pm reads it and writes Markdown
+# notes there. Built from the home directory, so no user name is hard-coded.
+LIBRARY_PM_DIR = Path.home() / "Repository/agentic-library"
 
 GRAFT_READ = (
     "graft map",
@@ -129,7 +133,7 @@ CODE_WRITER_DENY_PATHS = (
 )
 CODE_WRITER_BASH_DENY = re.compile(
     r"AGENTS\.md|CLAUDE\.md|ROADMAP\.md|roadmap-archive\.md|\.mcp\.json"
-    r"|\.claude/|\.codex/"
+    r"|\.claude/|\.codex/|agentic-library"
     r"|data/(?:baseline_state|eval_after|essentials_attestation|platform_agents"
     r"|asd_framework|essentials_enterprise_it|mitre_attack)\.json|data/chroma"
 )
@@ -223,6 +227,32 @@ CODEX_EXEC = re.compile(
 # Any run of the codex command or the plugin's script, to stop other agents.
 CODEX_COMMAND = re.compile(r"(?:^|[\s;&|(/\"'=])codex(?:\s|$)|codex-companion")
 
+# pm's git commands in the agentic library (Prin's private second brain). Only
+# these exact forms match: a short status, a fast-forward-only pull, staging
+# named Markdown files, a plain -m commit, and a push of main to origin. No
+# options, globs, dot-folders (.git) or paths outside the library can match.
+# These are the only pushes any session may make (see runs_git_push).
+_LIB = re.escape(str(LIBRARY_PM_DIR))
+_LIB_MD = r"(?:[\w-][\w.-]*/)*[\w-][\w.-]*\.md"
+LIBRARY_GIT = re.compile(
+    rf"git -C {_LIB} (?:"
+    r"status --short"
+    r"|pull --ff-only origin main"
+    rf"|add -- {_LIB_MD}(?: {_LIB_MD})*"
+    r'|commit -m "[^"\\$`\n]+"'
+    r"|push origin main"
+    r")"
+)
+# The only ls flags pm may use on the agentic library. Each flag word must be one
+# of these exactly: no -R, -a, combined flags (-la) or long options.
+PM_LIBRARY_LS_FLAGS = frozenset({"-1", "-l", "-t"})
+# Git subcommands that send commits to a remote, and global options that take a
+# separate value, so the subcommand after them is still found (git -C x push).
+GIT_PUSH_SUBCOMMANDS = frozenset({"push", "send-pack", "http-push"})
+GIT_GLOBAL_OPTS_WITH_ARG = frozenset({
+    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix",
+})
+
 
 def block(reason: str) -> None:
     """Block the tool call and tell the agent why."""
@@ -239,6 +269,98 @@ def project_relative(raw_path: str, project_dir: Path) -> str | None:
         return path.resolve().relative_to(project_dir.resolve()).as_posix()
     except ValueError:
         return None
+
+
+def library_relative(raw_path: str) -> str | None:
+    """Return an absolute path relative to LIBRARY_PM_DIR, or None if outside it.
+
+    A relative path is never a library path: it belongs to the project. If
+    LIBRARY_PM_DIR does not exist, every path is outside it (fail closed). The
+    path is resolved first, so a symlink in the library that points out of it
+    counts as outside. Anything in the library's .git folder counts as outside
+    too, so pm can never touch its git internals.
+    """
+    path = Path(raw_path)
+    if not path.is_absolute() or not LIBRARY_PM_DIR.exists():
+        return None
+    try:
+        rel = path.resolve().relative_to(LIBRARY_PM_DIR.resolve()).as_posix()
+    except ValueError:
+        return None
+    return None if rel == ".git" or rel.startswith(".git/") else rel
+
+
+def touches_library(word: str) -> bool:
+    """Return True if a word, read as a path (~ and relative ones resolved), is in or is LIBRARY_PM_DIR."""
+    if not word or word.startswith("-"):
+        return False
+    try:
+        Path(os.path.expanduser(word)).resolve().relative_to(LIBRARY_PM_DIR.resolve())
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def targeted_edit_problem(tool_input: dict, path: Path, label: str) -> str | None:
+    """Return a reason to block an Edit of path that is not targeted, or None.
+
+    A targeted Edit has a non-empty old_string, no replace_all, and an
+    old_string that matches exactly once in the file's current text.
+    """
+    old = tool_input.get("old_string", "")
+    if not old:
+        return f"{label} edits need a non-empty old_string"
+    if tool_input.get("replace_all"):
+        return f"{label} edits may not use replace_all"
+    if path.read_text(encoding="utf-8").count(old) != 1:
+        return f"old_string must match exactly one place in {label}; widen it"
+    return None
+
+
+def pm_library_ls_ok(words: list[str]) -> bool:
+    """True if words is `ls` with only PM_LIBRARY_LS_FLAGS and at least one path,
+    and every path is absolute and resolves inside LIBRARY_PM_DIR. Anything else -> False."""
+    if words[:1] != ["ls"]:
+        return False
+    paths = []
+    for word in words[1:]:
+        if word.startswith("-"):
+            if word not in PM_LIBRARY_LS_FLAGS:
+                return False
+        else:
+            paths.append(word)
+    return bool(paths) and all(library_relative(p) is not None for p in paths)
+
+
+def runs_git_push(command: str) -> bool:
+    """Return True if any part of a command runs git push, send-pack or http-push,
+    or defines a git alias inline (git -c alias.p=push p), even through bash -c or eval."""
+    flat = re.sub(r"\$\(|`|[(){}]", ";", command)
+    for segment in COMMAND_SEPARATORS.split(flat):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            words = re.sub(r"[\"'\\]", "", segment).split()
+        for k, word in enumerate(words):
+            if k > 0 and words[k - 1] in ("-c", "-lc", "eval") and " " in word.strip():
+                if runs_git_push(word):
+                    return True
+            if word.rsplit("/", 1)[-1] != "git":
+                continue
+            rest = words[k + 1:]
+            if any(w.lower().startswith(("alias.", "-calias.")) for w in rest):
+                return True
+            i = 0
+            while i < len(rest):
+                if rest[i] in GIT_GLOBAL_OPTS_WITH_ARG:
+                    i += 2
+                elif rest[i].startswith("-"):
+                    i += 1
+                else:
+                    break
+            if i < len(rest) and rest[i] in GIT_PUSH_SUBCOMMANDS:
+                return True
+    return False
 
 
 def code_writer_may_edit(rel: str) -> bool:
@@ -282,13 +404,35 @@ def check_file_tool(agent: str, tool: str, tool_input: dict, project_dir: Path) 
         block(f"{agent} is read-only and may not use {tool}")
 
     if agent == CODE_WRITER:
+        if touches_library(raw):
+            block("code-writer may not write to the agentic library; only pm may")
         if rel is not None and not code_writer_may_edit(rel):
             block(f"code-writer may not edit {rel} (protected file; flag it to Prin)")
         return
 
     if agent == PM:
+        vrel = library_relative(raw)
+        if vrel is not None:
+            # The agentic library: Markdown notes only, new ones with Write,
+            # existing ones with targeted Edit, both checked on the resolved
+            # path, never inside its .git folder.
+            if tool not in ("Edit", "Write"):
+                block(f"pm may use only Edit or Write in the library, not {tool}")
+            if not vrel.endswith(".md"):
+                block("pm may write only Markdown (.md) notes in the library")
+            target = Path(raw).resolve()
+            if tool == "Write":
+                if target.exists():
+                    block(f"library note {vrel} already exists; change it with a targeted Edit, never overwrite")
+                return
+            if not target.is_file():
+                block(f"library note {vrel} does not exist; create it with Write")
+            reason = targeted_edit_problem(tool_input, target, f"library note {vrel}")
+            if reason:
+                block(reason)
+            return
         if rel is None:
-            block("pm may only write inside .session-memos/, the roadmap and its archive")
+            block("pm may only write inside .session-memos/, the roadmap, its archive and the agentic library")
         if rel.startswith(MEMO_DIR) and tool in ("Edit", "Write"):
             if tool == "Write" and (project_dir / rel).exists():
                 block(f"{rel} already exists; never overwrite a session memo")
@@ -300,7 +444,7 @@ def check_file_tool(agent: str, tool: str, tool_input: dict, project_dir: Path) 
             if reason:
                 block(reason)
             return
-        block(f"pm may not edit {rel}; only .session-memos/, the roadmap and its archive")
+        block(f"pm may not edit {rel}; only .session-memos/, the roadmap, its archive and the agentic library")
 
 
 def names_secret(command: str) -> bool:
@@ -330,6 +474,8 @@ def check_bash(agent: str, command: str) -> None:
         )
     if agent in CODEX_AGENT_NAMES:
         block("the Codex plugin agent is disabled: it skips Codex's sandbox; pm runs codex exec itself")
+    if agent == PM and LIBRARY_GIT.fullmatch(command.strip()):
+        return
     if CODEX_COMMAND.search(command):
         if agent != PM:
             block(f"{agent} may not run Codex; only pm may, with codex exec")
@@ -362,6 +508,12 @@ def check_bash(agent: str, command: str) -> None:
         segment = " ".join(segment.split())
         if not segment:
             continue
+        words = segment.split()
+        if agent == PM and words[:1] == ["ls"]:
+            if pm_library_ls_ok(words):
+                continue
+            if any(touches_library(w) for w in words[1:]):
+                block("pm may list the agentic library only with ls -1, -l or -t and absolute paths inside it")
         if segment in exact:
             continue
         if not any(segment == p or segment.startswith(p + " ") for p in allowed):
@@ -536,6 +688,13 @@ def main() -> None:
     agent = data.get("agent_type") or ""
     tool = data.get("tool_name", "")
     tool_input = data.get("tool_input") or {}
+    if tool == "Bash":
+        command = str(tool_input.get("command", ""))
+        if runs_git_push(command) and not (agent == PM and LIBRARY_GIT.fullmatch(command.strip())):
+            block(
+                "no session may push (git push, send-pack, http-push) or define a git alias "
+                "inline; the one exception is pm's push origin main of the agentic library"
+            )
     if agent != PM and agent not in TEAM and agent not in CODEX_AGENT_NAMES:
         # Any other session, including a plain `claude` session, may run Codex
         # only in pm's safe forms, so the project sandbox always applies.

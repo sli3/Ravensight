@@ -23,6 +23,7 @@
       "Bash(git switch *)",
       "Bash(git checkout -b *)",
       "Bash(git branch *)",
+      "Bash(git -C /home/sli3/Repository/agentic-library *)",
       "Bash(mkdir -p .session-memos)",
       "Bash(rm -rf .playwright-mcp)",
       "Bash(date *)",
@@ -71,7 +72,8 @@
       "mcp__claude-in-chrome__shortcuts_execute",
       "mcp__playwright__browser_evaluate",
       "mcp__playwright__browser_run_code_unsafe"
-    ]
+    ],
+    "additionalDirectories": ["~/Repository/agentic-library"]
   },
   "hooks": {
     "PreToolUse": [

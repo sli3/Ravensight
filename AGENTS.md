@@ -104,8 +104,9 @@ files and functions, what not to touch, the fix strategy (no code), and unknowns
   Edit calls only, but only for a change Prin asks for in that session. Never edit
   it unprompted, never rewrite the whole file, and leave the edit uncommitted for
   Prin's review. No other agent, and not Codex, edits either file
-- Never `git push` without explicit approval
-- Never use `--force` in Git
+- Never `git push`, with one exception: `pm` pushes the agentic library
+  (`~/Repository/agentic-library`) in the fixed forms `agent_guard.py`
+  allows. Never use `--force`. Never `git reset --hard`
 - Only `pm` commits, and only when Prin asks for it in the session. Prin's request
   to commit is the OK: `pm` shows `git diff` and `git status`, then commits. Other
   agents, and Codex, never commit
@@ -225,6 +226,9 @@ The skills below apply to sessions run directly.
 
 - Run the **code-preflight** skill at the start of every Code session
 - To find the latest memo: `ls -t .session-memos/` (the first entry is the newest)
+- Session notes go to `RavenSight/` in the agentic library
+  (`~/Repository/agentic-library`); use the library-keeper skill. `pm` writes
+  them (rules in its own file)
 - When context is getting full, suggest saving the session memo
 
 ### Skill Permissions by Session Type

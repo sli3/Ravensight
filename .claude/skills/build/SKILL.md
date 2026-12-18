@@ -385,3 +385,8 @@ starting with the task name and covering what was built, decisions with their
 reasons, and gotchas with their fixes. Nothing recoverable from the repo.
 `retain` asks for approval; if it is declined or fails, do not retry, and say
 so in one line.
+
+Then write the library note: load the library-keeper skill and follow it to
+write a session note for this build to `RavenSight/Sessions/` in the agentic
+library, then pull, add, commit and push it in the fixed git forms in your
+agent definition (AGENTIC LIBRARY).
